@@ -128,3 +128,12 @@ Rollback: `git revert <v0.13.2 commit>` and push.
 Pre-release state: v0.13.2 (`3051a6e`), saved as branch `backup/v0.13.2`.
 - Charts no longer draw a dot on the latest month (it looked like a selected point); dots appear only on hover. Display only.
 Rollback: `git revert <v0.13.3 commit>` and push.
+
+# v0.13.4 net worth range, 12-month cashflow chart, monthly category stack
+
+Pre-release state: v0.13.3 (`e6d535b`), saved as branch `backup/v0.13.3`.
+- Net worth chart (monthly view) gets 1년 / 3년 / 전체 range buttons and a change summary for the visible range; shorter ranges use 3- or 6-month X ticks. Only the chart's visible rows are filtered.
+- Dashboard 월별 수입/지출 chart now reads `monthlyCashflow` (the same 12 months as the table) and adds a 순수익 line; `monthlyBars` is no longer shown (still returned by the API).
+- 통계 tab, yearly view: stacked monthly bars for the top 5 categories plus 그 외 above the 분류별 월별 금액 table.
+- No calculation or storage code changed (`src/api/client.ts` version string only).
+Rollback: `git revert <v0.13.4 commit>` and push.

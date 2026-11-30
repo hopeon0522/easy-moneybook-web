@@ -54,12 +54,14 @@ const expenseColor = '#E05656';
 const netWorthColor = '#2BA3A4';
 const debtRatioColor = '#F0A23B';
 const pensionReturnColor = '#8B6FD6';
+// 순수익 선: 테마의 본문색(다크 모드에서는 밝게)
+const cashflowNetColor = 'rgb(var(--c-ink))';
 const benchmarkColors: Record<MarketBenchmarkKey, string> = {
   kospi: '#3B76D6',
   nasdaq100: '#8B6FD6',
   sp500: '#56B6E0'
 };
-const appVersion = 'v0.13.3';
+const appVersion = 'v0.13.4';
 const LoosePie = Pie as unknown as ComponentType<any>;
 const assetKindLabels: Record<AssetKind, string> = {
   savings: '저축',
@@ -310,6 +312,22 @@ function gridMonthTicks(rows: Array<{ xValue: number }>, intervalMonths: number)
   return ticks;
 }
 
+/** 눈금 간격이 12개월 미만이면 분기·반기 경계(3·6·9·12월)에 맞추고, 12개월 이상이면 기존 gridMonthTicks와 같습니다. */
+function gridMonthTicksFrom(rows: Array<{ xValue: number }>, intervalMonths: number) {
+  const safeInterval = Math.max(1, Math.round(intervalMonths || 12));
+  if (safeInterval >= 12 || !rows.length) return gridMonthTicks(rows, safeInterval);
+  const minTime = Math.min(...rows.map((row) => row.xValue));
+  const maxTime = Math.max(...rows.map((row) => row.xValue));
+  let cursor = dayjs(minTime).date(1);
+  while ((cursor.month() + 1) % safeInterval !== 0) cursor = cursor.add(1, 'month');
+  const ticks: number[] = [];
+  while (cursor.valueOf() <= maxTime) {
+    ticks.push(cursor.valueOf());
+    cursor = cursor.add(safeInterval, 'month');
+  }
+  return ticks;
+}
+
 function moneyGridTicks(rows: Array<{ netWorth: number }>, intervalWon: number) {
   if (!rows.length) return [];
   const unit = Math.max(100_000_000, Math.round((intervalWon || 100_000_000) / 100_000_000) * 100_000_000);
@@ -393,6 +411,7 @@ export default function App() {
   const [categoryPeriodMode, setCategoryPeriodMode] = useState<'monthly' | 'yearly'>('monthly');
   const [categoryYear, setCategoryYear] = useState('');
   const [netWorthMode, setNetWorthMode] = useState<'monthly' | 'yearly'>('monthly');
+  const [netWorthRange, setNetWorthRange] = useState<'1y' | '3y' | 'all'>('all');
   const [annualTableExpanded, setAnnualTableExpanded] = useState(false);
   const [pensionChartMode, setPensionChartMode] = useState<'savings' | 'retirement'>('savings');
   const [pensionChartView, setPensionChartView] = useState<'assets' | 'comparison'>('assets');
@@ -537,8 +556,24 @@ export default function App() {
   const categoryPieRows = (categoryExpense.data?.rows ?? []).map((row, index) => ({ ...row, color: pieColors[index % pieColors.length] }));
   const chartGridXMonths = settings.data?.chartGridXMonths ?? 12;
   const chartGridYWon = settings.data?.chartGridYWon ?? 100_000_000;
-  const netWorthXTicks = useMemo(() => gridMonthTicks(netWorthRows, chartGridXMonths), [chartGridXMonths, netWorthRows]);
-  const netWorthYTicks = useMemo(() => densifyTicks(moneyGridTicks(netWorthRows, chartGridYWon)), [chartGridYWon, netWorthRows]);
+  // 차트에 보이는 기간 (월간 보기에서만 1년·3년 선택, 표시 전용)
+  const netWorthVisibleRows = useMemo(() => {
+    if (netWorthMode !== 'monthly' || netWorthRange === 'all' || !netWorthRows.length) return netWorthRows;
+    const last = netWorthRows[netWorthRows.length - 1].month;
+    const first = dayjs(`${last}-01`).subtract(netWorthRange === '1y' ? 12 : 36, 'month').format('YYYY-MM');
+    return netWorthRows.filter((row) => row.month >= first);
+  }, [netWorthMode, netWorthRange, netWorthRows]);
+  const netWorthRangeChange = useMemo(() => {
+    if (netWorthVisibleRows.length < 2) return null;
+    const first = netWorthVisibleRows[0];
+    const last = netWorthVisibleRows[netWorthVisibleRows.length - 1];
+    const amount = last.netWorth - first.netWorth;
+    return { amount, rate: first.netWorth ? (amount / Math.abs(first.netWorth)) * 100 : null, from: first.month, to: last.month };
+  }, [netWorthVisibleRows]);
+  // 짧은 기간은 X축 눈금 간격을 줄여서 날짜가 보이게 합니다 (설정값보다 촘촘해지기만 함)
+  const netWorthXInterval = netWorthMode === 'monthly' && netWorthRange === '1y' ? Math.min(chartGridXMonths, 3) : netWorthMode === 'monthly' && netWorthRange === '3y' ? Math.min(chartGridXMonths, 6) : chartGridXMonths;
+  const netWorthXTicks = useMemo(() => gridMonthTicksFrom(netWorthVisibleRows, netWorthXInterval), [netWorthXInterval, netWorthVisibleRows]);
+  const netWorthYTicks = useMemo(() => densifyTicks(moneyGridTicks(netWorthVisibleRows, chartGridYWon)), [chartGridYWon, netWorthVisibleRows]);
   const savingsPensionRows = useMemo(
     () =>
       (dashboard.data?.pensionLine ?? []).map((row) => ({
@@ -735,33 +770,58 @@ export default function App() {
                   <CategoryBreakdown rows={dashboard.data?.categoryPie ?? []} colors={pieColors} limit={7} />
                 </section>
                 <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-                  <h2 className="mb-3"><TitleIcon icon={ChartColumn} tone="income" />월별 수입/지출</h2>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h2><TitleIcon icon={ChartColumn} tone="income" />월별 수입/지출</h2>
+                    <div className="stats-legend">
+                      <span><i style={{ background: incomeColor }} />수입</span>
+                      <span><i style={{ background: expenseColor }} />지출</span>
+                      <span><i style={{ background: cashflowNetColor }} />순수익</span>
+                    </div>
+                  </div>
                   <div className="h-72">
                     <ResponsiveContainer>
-                      <BarChart data={dashboard.data?.monthlyBars ?? []}>
+                      <ComposedChart data={[...(dashboard.data?.monthlyCashflow ?? [])].reverse()} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} barGap={2} barCategoryGap="22%">
                         <CartesianGrid stroke="#E8ECEF" vertical={false} />
-                        <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#8A94A0' }} />
-                        <YAxis axisLine={false} tickLine={false} tickFormatter={(value) => formatAxisMoney(Number(value))} tick={{ fontSize: 11, fill: '#8A94A0' }} />
-                        <Tooltip cursor={{ fill: 'rgb(128 128 128 / .07)' }} content={<SeriesTooltip formatLabel={(label) => (label ? dayjs(`${label}-01`).format('YYYY년 M월') : '')} />} />
-                        <Bar dataKey="income" fill={incomeColor} name="수입" radius={[7, 7, 0, 0]} className="chart-hover" />
-                        <Bar dataKey="expense" fill={expenseColor} name="지출" radius={[7, 7, 0, 0]} className="chart-hover" />
-                      </BarChart>
+                        <XAxis dataKey="month" axisLine={false} tickLine={false} interval={0} tickFormatter={(value) => (String(value).endsWith('-01') ? `${String(value).slice(2, 4)}.1월` : `${Number(String(value).slice(5, 7))}월`)} tick={{ fontSize: 10.5, fill: '#8A94A0' }} />
+                        <YAxis axisLine={false} tickLine={false} width={52} tickFormatter={(value) => formatAxisMoney(Number(value))} tick={{ fontSize: 11, fill: '#8A94A0' }} />
+                        <ReferenceLine y={0} stroke="#D5DCE2" />
+                        <Tooltip cursor={{ fill: 'rgb(128 128 128 / .07)' }} content={<SeriesTooltip names={{ income: '수입', expense: '지출', net: '순수익' }} formatLabel={(label) => (label ? dayjs(`${label}-01`).format('YYYY년 M월') : '')} />} />
+                        <Bar dataKey="income" fill={incomeColor} name="수입" radius={[4, 4, 0, 0]} maxBarSize={18} isAnimationActive={false} />
+                        <Bar dataKey="expense" fill={expenseColor} name="지출" radius={[4, 4, 0, 0]} maxBarSize={18} isAnimationActive={false} />
+                        <Line type="linear" dataKey="net" stroke={cashflowNetColor} strokeWidth={2} name="순수익" dot={false} activeDot={{ r: 4, fill: cashflowNetColor, strokeWidth: 0 }} isAnimationActive={false} />
+                      </ComposedChart>
                     </ResponsiveContainer>
                   </div>
                 </section>
               </div>
 
               <section className="networth-panel rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-                <div className="mb-3 flex items-center justify-between gap-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
                   <h2><TitleIcon icon={TrendingUp} />{netWorthMode === 'monthly' ? '월별' : '연별'} 순자산 변화</h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                  {netWorthMode === 'monthly' && (
+                    <div className="range-toggle" role="radiogroup" aria-label="기간">
+                      {([['1y', '1년'], ['3y', '3년'], ['all', '전체']] as const).map(([value, label]) => (
+                        <button key={value} type="button" role="radio" aria-checked={netWorthRange === value} className={netWorthRange === value ? 'is-active' : ''} onClick={() => setNetWorthRange(value)}>{label}</button>
+                      ))}
+                    </div>
+                  )}
                   <div className="flex rounded-lg bg-zinc-100 p-1 text-xs dark:bg-zinc-800">
                     <button className={`rounded-md px-3 py-1.5 font-semibold ${netWorthMode === 'monthly' ? 'seg-active' : 'text-zinc-500'}`} onClick={() => setNetWorthMode('monthly')}>월간</button>
                     <button className={`rounded-md px-3 py-1.5 font-semibold ${netWorthMode === 'yearly' ? 'seg-active' : 'text-zinc-500'}`} onClick={() => setNetWorthMode('yearly')}>연간</button>
                   </div>
+                  </div>
                 </div>
+                {netWorthRangeChange && (
+                  <div className="range-summary">
+                    <span>{dayjs(`${netWorthRangeChange.from}-01`).format(netWorthMode === 'monthly' ? 'YYYY.MM' : 'YYYY')} → {dayjs(`${netWorthRangeChange.to}-01`).format(netWorthMode === 'monthly' ? 'YYYY.MM' : 'YYYY')}</span>
+                    <strong className={netWorthRangeChange.amount < 0 ? 'text-expense' : 'text-gain'}>{netWorthRangeChange.amount > 0 ? '+' : ''}{formatMoney(netWorthRangeChange.amount)}</strong>
+                    {netWorthRangeChange.rate != null && <small className={netWorthRangeChange.amount < 0 ? 'text-expense' : 'text-gain'}>({netWorthRangeChange.rate > 0 ? '+' : ''}{netWorthRangeChange.rate.toFixed(1)}%)</small>}
+                  </div>
+                )}
                 <div className="h-72">
                   <ResponsiveContainer>
-                    <ComposedChart data={netWorthRows} margin={{ top: 14, right: 4, bottom: 8, left: 0 }}>
+                    <ComposedChart data={netWorthVisibleRows} margin={{ top: 14, right: 4, bottom: 8, left: 0 }}>
                       <defs><linearGradient id="wealth-wash" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={netWorthColor} stopOpacity={0.16} /><stop offset="100%" stopColor={netWorthColor} stopOpacity={0.01} /></linearGradient></defs>
                       <CartesianGrid stroke="transparent" />
                       <XAxis
