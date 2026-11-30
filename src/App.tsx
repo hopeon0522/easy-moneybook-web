@@ -59,7 +59,7 @@ const benchmarkColors: Record<MarketBenchmarkKey, string> = {
   nasdaq100: '#8B6FD6',
   sp500: '#56B6E0'
 };
-const appVersion = 'v0.13.2';
+const appVersion = 'v0.13.3';
 const LoosePie = Pie as unknown as ComponentType<any>;
 const assetKindLabels: Record<AssetKind, string> = {
   savings: '저축',
@@ -342,15 +342,6 @@ function densifyTicks(ticks: number[]) {
     result = result.flatMap((tick, index) => (index === 0 ? [tick] : [(result[index - 1] + tick) / 2, tick]));
   }
   return result;
-}
-
-/** 선의 마지막 값에만 점을 찍습니다. length = 차트 데이터 행 수 */
-function lastPointDot(color: string, length: number) {
-  return (props: { cx?: number; cy?: number; index?: number }) => {
-    const { cx, cy, index = 0 } = props;
-    if (cx == null || cy == null || index !== length - 1) return <g key={`dot-${index}`} />;
-    return <circle key={`dot-${index}`} cx={cx} cy={cy} r={4.5} fill={color} stroke="rgb(var(--c-surface))" strokeWidth={2} />;
-  };
 }
 
 function activeTriangleChartDot(props: { cx?: number; cy?: number; fill?: string }) {
@@ -802,7 +793,7 @@ export default function App() {
                         <ReferenceLine key={`y-${tick}`} y={tick} yAxisId="netWorth" stroke="#D5DCE2" strokeDasharray="4 7" strokeOpacity={0.55} />
                       ))}
                       <Tooltip cursor={{ stroke: '#A3ADB8', strokeDasharray: '3 5' }} content={<NetWorthTooltip mode={netWorthMode} />} />
-                      <Area yAxisId="netWorth" type="linear" dataKey="netWorth" stroke={netWorthColor} fill="url(#wealth-wash)" strokeWidth={2.5} name="순자산" dot={lastPointDot(netWorthColor, netWorthRows.length)} activeDot={{ r: 6, strokeWidth: 3, stroke: 'var(--panel)', fill: netWorthColor }} />
+                      <Area yAxisId="netWorth" type="linear" dataKey="netWorth" stroke={netWorthColor} fill="url(#wealth-wash)" strokeWidth={2.5} name="순자산" dot={false} activeDot={{ r: 6, strokeWidth: 3, stroke: 'var(--panel)', fill: netWorthColor }} />
                       <Line yAxisId="debtRatio" type="linear" dataKey="debtRatio" stroke={debtRatioColor} strokeWidth={1.75} strokeDasharray="5 5" name="부채율" dot={false} activeDot={activeTriangleChartDot} />
                     </ComposedChart>
                   </ResponsiveContainer>
@@ -919,7 +910,7 @@ export default function App() {
                         {pensionYTicks.map((tick) => <ReferenceLine key={`pension-y-${tick}`} y={tick} yAxisId="amount" stroke="#D5DCE2" strokeDasharray="4 7" strokeOpacity={0.55} />)}
                         <Tooltip cursor={{ stroke: '#A3ADB8', strokeDasharray: '3 5' }} content={<PensionTooltip />} />
                         <Line yAxisId="amount" type="linear" dataKey="principal" stroke={incomeColor} strokeWidth={2} name="납입금" dot={false} activeDot={{ r: 6 }} />
-                        <Area yAxisId="amount" type="linear" dataKey="total" fill="url(#pension-wash)" stroke={netWorthColor} strokeWidth={2.5} name="총액" dot={lastPointDot(netWorthColor, pensionRows.length)} activeDot={{ r: 6, stroke: 'var(--panel)', strokeWidth: 3, fill: netWorthColor }} />
+                        <Area yAxisId="amount" type="linear" dataKey="total" fill="url(#pension-wash)" stroke={netWorthColor} strokeWidth={2.5} name="총액" dot={false} activeDot={{ r: 6, stroke: 'var(--panel)', strokeWidth: 3, fill: netWorthColor }} />
                         <Line yAxisId="returnRate" type="linear" dataKey="returnRate" stroke={pensionReturnColor} strokeWidth={1.75} name="수익률" dot={false} activeDot={activeTriangleChartDot} />
                       </ComposedChart>
                     </ResponsiveContainer>
@@ -934,7 +925,7 @@ export default function App() {
                           <YAxis axisLine={false} tickLine={false} tickFormatter={(value) => `${Number(value).toFixed(0)}%`} tick={{ fontSize: 10, fill: '#8A94A0' }} width={48} />
                           <ReferenceLine y={0} stroke="#A3ADB8" strokeOpacity={0.7} />
                           <Tooltip content={<PensionComparisonTooltip pensionLabel={pensionChartMode === 'savings' ? '연금저축 TWR' : '퇴직연금 TWR'} enabledBenchmarks={pensionBenchmarks} />} />
-                          <Line type="linear" dataKey="pensionReturn" stroke={pensionReturnColor} strokeWidth={2.5} name="연금 TWR" dot={lastPointDot(pensionReturnColor, pensionComparison.length)} activeDot={{ r: 6 }} />
+                          <Line type="linear" dataKey="pensionReturn" stroke={pensionReturnColor} strokeWidth={2.5} name="연금 TWR" dot={false} activeDot={{ r: 6 }} />
                           {(Object.keys(marketBenchmarkLabels) as MarketBenchmarkKey[]).map((key) => pensionBenchmarks[key] && (
                             <Line key={key} type="linear" dataKey={`${key}Return`} stroke={benchmarkColors[key]} strokeWidth={1.5} strokeDasharray="6 4" name={marketBenchmarkLabels[key]} dot={false} activeDot={{ r: 4, fill: benchmarkColors[key], strokeWidth: 0 }} />
                           ))}

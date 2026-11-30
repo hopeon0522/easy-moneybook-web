@@ -122,3 +122,9 @@ Pre-release state: v0.13.1 (`10f993d`), saved as branch `backup/v0.13.1`.
 - 통계 tab category pie is a donut with the total (or hovered category) in the centre; the list next to it drops its stacked bar.
 - No calculation or storage code changed (`src/api/client.ts` version string only).
 Rollback: `git revert <v0.13.2 commit>` and push.
+
+# v0.13.3 remove latest-point marker
+
+Pre-release state: v0.13.2 (`3051a6e`), saved as branch `backup/v0.13.2`.
+- Charts no longer draw a dot on the latest month (it looked like a selected point); dots appear only on hover. Display only.
+Rollback: `git revert <v0.13.3 commit>` and push.

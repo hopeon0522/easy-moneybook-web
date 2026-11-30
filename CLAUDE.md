@@ -6,7 +6,7 @@
 
 ## 프로젝트 한 줄 요약
 편한가계부(Android) 백업 Excel(.xlsx)을 업로드해 브라우저에서 거래·자산·연금·순자산을 분석하는 개인 가계부 웹앱.
-배포: GitHub Pages (`https://github.com/hopeon0522/easy-moneybook-web`), 현재 버전 **v0.13.2**. 이전 상태 백업: 브랜치 `backup/v0.13.1`, `backup/v0.13.0`, `backup/v0.12.0`, `backup/v0.11.5`, `backup/v0.11.4`, `backup/v0.11.3`, `backup/v0.11.2`, `backup/v0.11.1`, `backup/v0.11.0`, `backup/v0.10.0`, 태그 `backup/v0.9.7-pre-claude`.
+배포: GitHub Pages (`https://github.com/hopeon0522/easy-moneybook-web`), 현재 버전 **v0.13.3**. 이전 상태 백업: 브랜치 `backup/v0.13.2`, `backup/v0.13.1`, `backup/v0.13.0`, `backup/v0.12.0`, `backup/v0.11.5`, `backup/v0.11.4`, `backup/v0.11.3`, `backup/v0.11.2`, `backup/v0.11.1`, `backup/v0.11.0`, `backup/v0.10.0`, 태그 `backup/v0.9.7-pre-claude`.
 
 ## 아키텍처 (중요)
 - **실제 운영 경로는 100% 프론트엔드**입니다. 개인 데이터는 브라우저 **IndexedDB**(`easy-moneybook-local` DB / `state` 스토어 / `primary` 키)에만 저장됩니다. (커밋 `7c32470 Store personal data locally in browser`)
@@ -110,7 +110,7 @@ Node 22 + pnpm 11을 사용합니다.
 
 ## 차트 규칙 (v0.13.2~)
 - 툴팁은 모두 `src/components/ChartTip.tsx`(`ChartTip`, 여러 시리즈는 `SeriesTooltip`)로 같은 모양을 씁니다. 새 차트도 recharts 기본 툴팁 대신 이것을 쓰세요.
-- 선은 `type="linear"`(누적 지출은 `stepAfter`), 점은 찍지 않고 마지막 값에만 `lastPointDot`. 마우스를 올린 점(activeDot)은 유지.
+- 선은 `type="linear"`(누적 지출은 `stepAfter`), 점은 찍지 않습니다(v0.13.3에서 최근 달 점도 제거 — 선택된 것처럼 보여서). 마우스를 올린 점(activeDot)만 표시.
 - 축 눈금 글씨색은 CSS(`.recharts-cartesian-axis-tick-value`)가 토큰 색으로 덮어써 다크 모드에서도 맞습니다. 금액 축은 `formatAxisMoney`(5.25억, 1,000만).
 - 설정의 Y축 간격으로 눈금이 4개 미만이면 `densifyTicks`가 중간 눈금을 넣습니다(설정값은 그대로).
 - 통계 탭 카테고리 차트는 가운데에 합계(마우스를 올리면 그 분류)를 보여주는 도넛입니다.
