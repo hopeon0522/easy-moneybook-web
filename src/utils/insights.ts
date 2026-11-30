@@ -12,12 +12,12 @@ export type AllocationGroup = {
 };
 
 const groupMeta: Record<AllocationGroup['key'], { label: string; color: string; liability: boolean }> = {
-  savings: { label: '현금·예금', color: '#3D6FA8', liability: false },
-  investment: { label: '투자', color: '#C96442', liability: false },
-  realEstate: { label: '부동산', color: '#6A9A5B', liability: false },
-  other: { label: '기타 자산', color: '#A9A49A', liability: false },
-  card: { label: '카드 대금', color: '#C79A3A', liability: true },
-  loan: { label: '대출', color: '#B34138', liability: true }
+  savings: { label: '현금·예금', color: '#3B76D6', liability: false },
+  investment: { label: '투자', color: '#2BA3A4', liability: false },
+  realEstate: { label: '부동산', color: '#4CB872', liability: false },
+  other: { label: '기타 자산', color: '#A3ADB8', liability: false },
+  card: { label: '카드 대금', color: '#F0A23B', liability: true },
+  loan: { label: '대출', color: '#E05656', liability: true }
 };
 
 const kindToGroup: Record<AssetKind, AllocationGroup['key'] | null> = {

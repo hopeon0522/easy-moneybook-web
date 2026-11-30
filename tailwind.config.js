@@ -10,18 +10,17 @@ export default {
   theme: {
     extend: {
       colors: {
-        // 기존 화면의 zinc(회색) 클래스를 따뜻한 회색(stone) 톤으로 통일
-        zinc: colors.stone,
+        // 기존 화면의 zinc(회색) 클래스를 차가운 회색(slate) 톤으로 통일
+        zinc: colors.slate,
         surface: token('surface'),
         ink: token('ink'),
         accent: { DEFAULT: token('accent'), soft: token('accent-soft') },
         income: { DEFAULT: token('income'), soft: token('income-soft') },
         expense: { DEFAULT: token('expense'), soft: token('expense-soft') },
         gain: { DEFAULT: token('gain'), soft: token('gain-soft') },
-        warn: token('warn')
+        warn: { DEFAULT: token('warn'), soft: token('warn-soft') }
       },
       fontFamily: {
-        serif: ['"Noto Serif KR"', '"Nanum Myeongjo"', 'AppleMyungjo', 'Georgia', 'serif'],
         sans: ['"Pretendard Variable"', 'Pretendard', '-apple-system', 'BlinkMacSystemFont', '"Apple SD Gothic Neo"', '"Noto Sans KR"', '"Segoe UI"', 'sans-serif']
       }
     }

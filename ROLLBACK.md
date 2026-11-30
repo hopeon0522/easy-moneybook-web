@@ -95,3 +95,13 @@ Pre-release state: v0.11.5 (`9a6d971`), saved as branch `backup/v0.11.5`.
 - Pension tables have view/edit modes; save buttons appear only on changed rows. Transactions get a one-row toolbar and a count/income/expense summary. Category list shows share bars. Projection table hides empty percentile lines when statistics are not loaded.
 - No calculation or storage code changed (`src/api`, `src/lib`, existing utils, types: version string only). All `api.*` calls in `App.tsx` are identical to v0.11.5.
 Rollback: `git revert <v0.12.0 commit>` and push, or `git checkout backup/v0.11.5 -- . && git commit` and push.
+
+# v0.13.0 mint redesign + 통계 tab
+
+Pre-release state: v0.12.0 (`94d29b8`), saved as branch `backup/v0.12.0`.
+- Mint teal palette (cool gray canvas, white cards, teal accent; Tailwind `zinc` → `slate`), bold Pretendard headings (Noto Serif KR no longer loaded), mint pill for the active menu, icon chips on card titles, KPI and summary cards. Chart palettes updated in `App.tsx`, `AnnualCategoryPanel.tsx`, `insights.ts` (color constants only). Teal icons in `public/icons/mint/` (`favicon.ico?v=7`); terracotta icons stay in `public/icons/warm/`.
+- Category icon chips chosen by keyword (`src/components/CategoryIcon.tsx`, display only). Dashboard category pie replaced by a stacked bar + icon list (`CategoryBreakdown`).
+- 거래내역: left filter panel (search, period, 구분 지출/수입/이체 via the existing `type` query param, sort, account, category list with counts). On phones the panel folds behind a 필터 button.
+- 캘린더: month stepper, compact amounts, click a day to see its transactions in a side panel.
+- 카테고리 tab renamed 통계 (smoke test updated). Monthly view adds total spend, change vs. the same days of last month, daily average, no-spend days, cumulative/daily spending chart vs. last month, spending heatmap (relative to the month's daily average) and weekday pattern. It reads last month's expenses with one extra read-only `api.transactions` call; no calculation or storage code changed (`src/api/client.ts` version string only).
+Rollback: `git revert <v0.13.0 commit>` and push, or `git checkout backup/v0.12.0 -- . && git commit` and push.

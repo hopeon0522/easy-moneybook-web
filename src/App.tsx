@@ -1,5 +1,10 @@
 import dayjs from 'dayjs';
-import { LayoutDashboard, ListOrdered, ChartPie, CalendarDays, Wallet, Landmark, Archive, TrendingUp, Settings, Moon, Sun, MoreHorizontal, X, BookOpen } from 'lucide-react';
+import { LayoutDashboard, ListOrdered, ChartPie, ChartColumn, CalendarDays, Wallet, Landmark, Archive, TrendingUp, Settings, Moon, Sun, MoreHorizontal, X, BookOpen, Table2, FileSpreadsheet, Search, CalendarCheck, SlidersHorizontal } from 'lucide-react';
+import { MonthStepper } from './components/MonthStepper';
+import { SpendingStats } from './components/SpendingStats';
+import { CategoryIcon } from './components/CategoryIcon';
+import { TitleIcon } from './components/TitleIcon';
+import { CategoryBreakdown } from './components/CategoryBreakdown';
 import { type ComponentType, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Area,
@@ -28,33 +33,33 @@ import { UploadDropzone } from './components/UploadDropzone';
 import { WealthOverview } from './components/WealthOverview';
 import { UpdateNotice } from './components/UpdateNotice';
 import { useAsync } from './hooks/useAsync';
-import { AppSettings, AssetKind, ManualNetWorthPoint, MarketBenchmarkData, MarketBenchmarkKey, PensionSavingsData, WealthBenchmark } from './types/domain';
+import { AppSettings, AssetKind, ManualNetWorthPoint, Transaction, MarketBenchmarkData, MarketBenchmarkKey, PensionSavingsData, WealthBenchmark } from './types/domain';
 import { formatMoney } from './utils/format';
 import { assetAllocation, formatPercent } from './utils/insights';
 
-const tabs = ['대시보드', '거래내역', '카테고리', '캘린더', '자산', '연금', '자산추정', '데이터', '설정'] as const;
+const tabs = ['대시보드', '거래내역', '통계', '캘린더', '자산', '연금', '자산추정', '데이터', '설정'] as const;
 type Tab = (typeof tabs)[number];
-const tabIcons = [LayoutDashboard, ListOrdered, ChartPie, CalendarDays, Wallet, Landmark, TrendingUp, Archive, Settings];
+const tabIcons = [LayoutDashboard, ListOrdered, ChartColumn, CalendarDays, Wallet, Landmark, TrendingUp, Archive, Settings];
 // 사이드바 묶음: 성격이 같은 화면끼리 모았습니다.
 const navGroups: Array<{ label: string; items: Tab[] }> = [
   { label: '개요', items: ['대시보드'] },
-  { label: '분석', items: ['거래내역', '카테고리', '캘린더'] },
+  { label: '분석', items: ['거래내역', '통계', '캘린더'] },
   { label: '자산', items: ['자산', '연금', '자산추정'] },
   { label: '관리', items: ['데이터', '설정'] }
 ];
 const mobilePrimaryTabs: Tab[] = ['대시보드', '거래내역', '자산', '연금'];
-const pieColors = ['#C96442', '#3D6FA8', '#6A9A5B', '#C79A3A', '#8B6BB0', '#D08770', '#4E9A9A', '#A9A49A', '#B5577A', '#7D8C4A'];
-const incomeColor = '#3D6FA8';
-const expenseColor = '#B34138';
-const netWorthColor = '#C96442';
-const debtRatioColor = '#C79A3A';
-const pensionReturnColor = '#8B6BB0';
+const pieColors = ['#2BA3A4', '#3B76D6', '#4CB872', '#F0A23B', '#8B6FD6', '#F07C6C', '#56B6E0', '#A3ADB8', '#D85C8A', '#8FA14A'];
+const incomeColor = '#3B76D6';
+const expenseColor = '#E05656';
+const netWorthColor = '#2BA3A4';
+const debtRatioColor = '#F0A23B';
+const pensionReturnColor = '#8B6FD6';
 const benchmarkColors: Record<MarketBenchmarkKey, string> = {
-  kospi: '#3D6FA8',
-  nasdaq100: '#8B6BB0',
-  sp500: '#4E9A9A'
+  kospi: '#3B76D6',
+  nasdaq100: '#8B6FD6',
+  sp500: '#56B6E0'
 };
-const appVersion = 'v0.12.0';
+const appVersion = 'v0.13.0';
 const LoosePie = Pie as unknown as ComponentType<any>;
 const assetKindLabels: Record<AssetKind, string> = {
   savings: '저축',
@@ -121,6 +126,14 @@ function categoryLabel(props: { name?: string; cx?: number; cy?: number; midAngl
       {label}
     </text>
   );
+}
+
+/** 캘린더 칸처럼 좁은 곳에 쓰는 짧은 금액 표기 (표시 전용) */
+function compactWon(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 100_000_000) return `${(abs / 100_000_000).toFixed(abs >= 1_000_000_000 ? 0 : 1).replace(/\.0$/, '')}억`;
+  if (abs >= 10_000) return `${(abs / 10_000).toFixed(abs >= 1_000_000 ? 0 : 1).replace(/\.0$/, '')}만`;
+  return abs.toLocaleString('ko-KR');
 }
 
 function dayTextClass(date: dayjs.Dayjs) {
@@ -375,7 +388,7 @@ function ActivePieSector(props: {
   endAngle?: number;
   fill?: string;
 }) {
-  const { cx = 0, cy = 0, midAngle = 0, innerRadius = 0, outerRadius = 0, startAngle = 0, endAngle = 0, fill = '#C96442' } = props;
+  const { cx = 0, cy = 0, midAngle = 0, innerRadius = 0, outerRadius = 0, startAngle = 0, endAngle = 0, fill = '#2BA3A4' } = props;
   const offset = 10;
   const x = cx + offset * Math.cos((-midAngle * Math.PI) / 180);
   const y = cy + offset * Math.sin((-midAngle * Math.PI) / 180);
@@ -402,6 +415,9 @@ export default function App() {
   const [category, setCategory] = useState('');
   const [asset, setAsset] = useState('');
   const [sortBy, setSortBy] = useState('date');
+  const [calendarDay, setCalendarDay] = useState('');
+  const [txFiltersOpen, setTxFiltersOpen] = useState(false);
+  const [txType, setTxType] = useState<'' | 'expense' | 'income' | 'transfer'>('');
   const [categoryMode, setCategoryMode] = useState<'expense' | 'income'>('expense');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [categoryPeriodMode, setCategoryPeriodMode] = useState<'monthly' | 'yearly'>('monthly');
@@ -412,7 +428,6 @@ export default function App() {
   const [pensionChartView, setPensionChartView] = useState<'assets' | 'comparison'>('assets');
   const [pensionBenchmarks, setPensionBenchmarks] = useState<Record<MarketBenchmarkKey, boolean>>({ kospi: true, nasdaq100: true, sp500: true });
   const [hiddenAssetsCollapsed, setHiddenAssetsCollapsed] = useState(true);
-  const [dashboardPieActiveIndex, setDashboardPieActiveIndex] = useState<number | undefined>();
   const [categoryPieActiveIndex, setCategoryPieActiveIndex] = useState<number | undefined>();
   const [localDataImporting, setLocalDataImporting] = useState(false);
   const [assetEditMode, setAssetEditMode] = useState(false);
@@ -447,11 +462,17 @@ export default function App() {
     if (search) params.set('q', search);
     if (category) params.set('category', category);
     if (asset) params.set('asset', asset);
+    if (txType) params.set('type', txType);
     if (sortBy) params.set('sortBy', sortBy);
     params.set('limit', '2000');
     return `?${params.toString()}`;
-  }, [asset, category, effectivePeriod, search, sortBy]);
+  }, [asset, category, effectivePeriod, search, sortBy, txType]);
   const transactions = useAsync(() => api.transactions(transactionQuery), [transactionQuery]);
+  const previousPeriod = effectivePeriod ? dayjs(`${effectivePeriod}-01`).subtract(1, 'month').format('YYYY-MM') : '';
+  const previousMonthExpenses = useAsync(
+    () => (tab === '통계' && previousPeriod ? api.transactions(`?period=${previousPeriod}&type=expense&limit=2000`) : Promise.resolve([] as Transaction[])),
+    [previousPeriod, tab]
+  );
   const calendarTransactionQuery = useMemo(() => {
     const params = new URLSearchParams();
     if (effectivePeriod) params.set('period', effectivePeriod);
@@ -543,7 +564,6 @@ export default function App() {
         : [],
     [netWorthMode, netWorthRows]
   );
-  const dashboardPieRows = (dashboard.data?.categoryPie ?? []).map((row, index) => ({ ...row, color: pieColors[index % pieColors.length] }));
   const categoryPieRows = (categoryExpense.data?.rows ?? []).map((row, index) => ({ ...row, color: pieColors[index % pieColors.length] }));
   const chartGridXMonths = settings.data?.chartGridXMonths ?? 12;
   const chartGridYWon = settings.data?.chartGridYWon ?? 100_000_000;
@@ -614,6 +634,13 @@ export default function App() {
   }, [effectivePeriod, calendarTransactions.data]);
   const calendarMaxExpense = Math.max(1, ...calendarCells.filter((cell) => cell.currentMonth).map((cell) => cell.totals.expense));
   const todayKey = dayjs().format('YYYY-MM-DD');
+  // 캘린더 오른쪽 상세: 선택한 날 → 없으면 (그 달이 이번 달이면) 오늘 → 아니면 거래가 있는 마지막 날
+  const activeCalendarDay = useMemo(() => {
+    if (calendarDay && calendarDay.startsWith(effectivePeriod)) return calendarDay;
+    if (todayKey.startsWith(effectivePeriod)) return todayKey;
+    const withData = calendarCells.filter((cell) => cell.currentMonth && (cell.totals.income || cell.totals.expense || cell.totals.transfer));
+    return withData.length ? withData[withData.length - 1].key : '';
+  }, [calendarCells, calendarDay, effectivePeriod, todayKey]);
 
   return (
     <div className={dark ? 'dark' : ''}>
@@ -701,7 +728,7 @@ export default function App() {
               <WealthOverview data={dashboard.data} assets={metadata.data?.assets} hideAllocationAmounts={settings.data?.hideAllocationAmounts ?? false} />
               <section className="cashflow-panel rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
                 <div className="mb-4 flex items-center justify-between gap-3">
-                  <h2>최근 12개월 수입·지출·순자산</h2>
+                  <h2><TitleIcon icon={Table2} />최근 12개월 수입·지출·순자산</h2>
                   {dashboard.data?.summary.latestPeriod && <span className="text-[11px] text-zinc-400">{dayjs(`${dashboard.data.summary.latestPeriod}-01`).subtract(11, 'month').format('YYYY.MM')} – {dayjs(`${dashboard.data.summary.latestPeriod}-01`).format('YYYY.MM')}</span>}
                 </div>
                 <div className="cashflow-scroll">
@@ -731,48 +758,20 @@ export default function App() {
 
               <div className="spending-charts grid gap-5 xl:grid-cols-2">
                 <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-                  <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-sm font-semibold">카테고리별 지출</h2>
-                    <span className="rounded-lg bg-zinc-100 px-3 py-1 text-xs font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                      {dashboard.data?.summary.latestPeriod || '데이터 없음'}
-                    </span>
+                  <div className="mb-4 flex items-center justify-between gap-3">
+                    <h2><TitleIcon icon={ChartPie} tone="expense" />카테고리별 지출</h2>
+                    <span className="period-chip">{dashboard.data?.summary.latestPeriod || '데이터 없음'}</span>
                   </div>
-                  <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_190px]">
-                    <div className="h-72">
-                      <ResponsiveContainer>
-                        <PieChart>
-                          <LoosePie
-                            data={dashboardPieRows}
-                            dataKey="value"
-                            nameKey="name"
-                            outerRadius={108}
-                            isAnimationActive={false}
-                            activeIndex={dashboardPieActiveIndex}
-                            activeShape={ActivePieSector}
-                            label={categoryLabel}
-                            labelLine={false}
-                            onMouseEnter={(_: unknown, index: number) => setDashboardPieActiveIndex(index)}
-                            onMouseLeave={() => setDashboardPieActiveIndex(undefined)}
-                          >
-                            {dashboardPieRows.map((row) => (
-                              <Cell key={row.name} fill={row.color} />
-                            ))}
-                          </LoosePie>
-                          <Tooltip content={<CategoryTooltip />} />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    </div>
-                    <CategoryPercentList rows={dashboard.data?.categoryPie ?? []} />
-                  </div>
+                  <CategoryBreakdown rows={dashboard.data?.categoryPie ?? []} colors={pieColors} limit={7} />
                 </section>
                 <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-                  <h2 className="mb-3 text-sm font-semibold">월별 수입/지출</h2>
+                  <h2 className="mb-3"><TitleIcon icon={ChartColumn} tone="income" />월별 수입/지출</h2>
                   <div className="h-72">
                     <ResponsiveContainer>
                       <BarChart data={dashboard.data?.monthlyBars ?? []}>
-                        <CartesianGrid stroke="#E8E6DC" vertical={false} />
-                        <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#8A887F' }} />
-                        <YAxis axisLine={false} tickLine={false} tickFormatter={(value) => `${Math.round(Number(value) / 10000)}만`} tick={{ fontSize: 11, fill: '#8A887F' }} />
+                        <CartesianGrid stroke="#E8ECEF" vertical={false} />
+                        <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#8A94A0' }} />
+                        <YAxis axisLine={false} tickLine={false} tickFormatter={(value) => `${Math.round(Number(value) / 10000)}만`} tick={{ fontSize: 11, fill: '#8A94A0' }} />
                         <Tooltip formatter={(value) => formatMoney(Number(value))} />
                         <Bar dataKey="income" fill={incomeColor} name="수입" radius={[7, 7, 0, 0]} className="chart-hover" />
                         <Bar dataKey="expense" fill={expenseColor} name="지출" radius={[7, 7, 0, 0]} className="chart-hover" />
@@ -784,7 +783,7 @@ export default function App() {
 
               <section className="networth-panel rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
                 <div className="mb-3 flex items-center justify-between gap-3">
-                  <h2 className="text-sm font-semibold">{netWorthMode === 'monthly' ? '월별' : '연별'} 순자산 변화</h2>
+                  <h2><TitleIcon icon={TrendingUp} />{netWorthMode === 'monthly' ? '월별' : '연별'} 순자산 변화</h2>
                   <div className="flex rounded-lg bg-zinc-100 p-1 text-xs dark:bg-zinc-800">
                     <button className={`rounded-md px-3 py-1.5 font-semibold ${netWorthMode === 'monthly' ? 'seg-active' : 'text-zinc-500'}`} onClick={() => setNetWorthMode('monthly')}>월간</button>
                     <button className={`rounded-md px-3 py-1.5 font-semibold ${netWorthMode === 'yearly' ? 'seg-active' : 'text-zinc-500'}`} onClick={() => setNetWorthMode('yearly')}>연간</button>
@@ -804,7 +803,7 @@ export default function App() {
                         tickFormatter={formatChartYear}
                         axisLine={false}
                         tickLine={false}
-                        tick={{ fontSize: 11, fill: '#8A887F' }}
+                        tick={{ fontSize: 11, fill: '#8A94A0' }}
                       />
                       <YAxis
                         yAxisId="netWorth"
@@ -813,17 +812,17 @@ export default function App() {
                         tickFormatter={(value) => formatCompactMoney(Number(value))}
                         ticks={netWorthYTicks}
                         domain={[netWorthYTicks[0] ?? 'auto', netWorthYTicks[netWorthYTicks.length - 1] ?? 'auto']}
-                        tick={{ fontSize: 10, fill: '#8A887F' }}
+                        tick={{ fontSize: 10, fill: '#8A94A0' }}
                         width={92}
                       />
-                      <YAxis yAxisId="debtRatio" orientation="right" axisLine={false} tickLine={false} tickFormatter={(value) => `${Number(value).toFixed(0)}%`} tick={{ fontSize: 10, fill: '#8A887F' }} width={46} />
+                      <YAxis yAxisId="debtRatio" orientation="right" axisLine={false} tickLine={false} tickFormatter={(value) => `${Number(value).toFixed(0)}%`} tick={{ fontSize: 10, fill: '#8A94A0' }} width={46} />
                       {netWorthXTicks.map((tick) => (
-                        <ReferenceLine key={`x-${tick}`} x={tick} yAxisId="netWorth" stroke="#D6D3C7" strokeDasharray="4 7" strokeOpacity={0.55} />
+                        <ReferenceLine key={`x-${tick}`} x={tick} yAxisId="netWorth" stroke="#D5DCE2" strokeDasharray="4 7" strokeOpacity={0.55} />
                       ))}
                       {netWorthYTicks.map((tick) => (
-                        <ReferenceLine key={`y-${tick}`} y={tick} yAxisId="netWorth" stroke="#D6D3C7" strokeDasharray="4 7" strokeOpacity={0.55} />
+                        <ReferenceLine key={`y-${tick}`} y={tick} yAxisId="netWorth" stroke="#D5DCE2" strokeDasharray="4 7" strokeOpacity={0.55} />
                       ))}
-                      <Tooltip cursor={{ stroke: '#A9A49A', strokeDasharray: '3 5' }} content={<NetWorthTooltip mode={netWorthMode} />} />
+                      <Tooltip cursor={{ stroke: '#A3ADB8', strokeDasharray: '3 5' }} content={<NetWorthTooltip mode={netWorthMode} />} />
                       <Area yAxisId="netWorth" type="monotone" dataKey="netWorth" stroke={netWorthColor} fill="url(#wealth-wash)" strokeWidth={3} name="순자산" dot={{ r: 2, fill: netWorthColor }} activeDot={{ r: 6, strokeWidth: 3, stroke: 'var(--panel)', fill: netWorthColor }} />
                       <Line yAxisId="debtRatio" type="monotone" dataKey="debtRatio" stroke={debtRatioColor} strokeWidth={1.75} strokeDasharray="5 5" name="부채율" dot={triangleChartDot} activeDot={activeTriangleChartDot} />
                     </ComposedChart>
@@ -882,7 +881,7 @@ export default function App() {
               <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
                 <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-3">
-                    <h2 className="text-sm font-semibold">{pensionChartMode === 'savings' ? '연금저축' : '퇴직연금'}</h2>
+                    <h2><TitleIcon icon={Landmark} tone="warn" />{pensionChartMode === 'savings' ? '연금저축' : '퇴직연금'}</h2>
                     <div className="flex rounded-lg bg-zinc-100 p-1 text-xs dark:bg-zinc-800">
                       <button className={`rounded-md px-3 py-1.5 font-semibold ${pensionChartView === 'assets' ? 'seg-active' : 'text-zinc-500'}`} onClick={() => setPensionChartView('assets')}>기존 보기</button>
                       <button className={`rounded-md px-3 py-1.5 font-semibold ${pensionChartView === 'comparison' ? 'seg-active' : 'text-zinc-500'}`} onClick={() => setPensionChartView('comparison')}>지수 비교</button>
@@ -933,13 +932,13 @@ export default function App() {
                           tickFormatter={formatChartYear}
                           axisLine={false}
                           tickLine={false}
-                          tick={{ fontSize: 11, fill: '#8A887F' }}
+                          tick={{ fontSize: 11, fill: '#8A94A0' }}
                         />
-                        <YAxis yAxisId="amount" axisLine={false} tickLine={false} ticks={pensionYTicks} domain={[pensionYTicks[0] ?? 'auto', pensionYTicks[pensionYTicks.length - 1] ?? 'auto']} tickFormatter={(value) => `${Math.round(Number(value) / 10_000)}만`} tick={{ fontSize: 10, fill: '#8A887F' }} width={62} />
+                        <YAxis yAxisId="amount" axisLine={false} tickLine={false} ticks={pensionYTicks} domain={[pensionYTicks[0] ?? 'auto', pensionYTicks[pensionYTicks.length - 1] ?? 'auto']} tickFormatter={(value) => `${Math.round(Number(value) / 10_000)}만`} tick={{ fontSize: 10, fill: '#8A94A0' }} width={62} />
                         <YAxis yAxisId="returnRate" orientation="right" axisLine={false} tickLine={false} tickFormatter={(value) => `${Number(value).toFixed(0)}%`} tick={{ fontSize: 10, fill: pensionReturnColor }} width={48} />
-                        {pensionXTicks.map((tick) => <ReferenceLine key={`pension-x-${tick}`} x={tick} yAxisId="amount" stroke="#D6D3C7" strokeDasharray="4 7" strokeOpacity={0.55} />)}
-                        {pensionYTicks.map((tick) => <ReferenceLine key={`pension-y-${tick}`} y={tick} yAxisId="amount" stroke="#D6D3C7" strokeDasharray="4 7" strokeOpacity={0.55} />)}
-                        <Tooltip cursor={{ stroke: '#A9A49A', strokeDasharray: '3 5' }} content={<PensionTooltip />} />
+                        {pensionXTicks.map((tick) => <ReferenceLine key={`pension-x-${tick}`} x={tick} yAxisId="amount" stroke="#D5DCE2" strokeDasharray="4 7" strokeOpacity={0.55} />)}
+                        {pensionYTicks.map((tick) => <ReferenceLine key={`pension-y-${tick}`} y={tick} yAxisId="amount" stroke="#D5DCE2" strokeDasharray="4 7" strokeOpacity={0.55} />)}
+                        <Tooltip cursor={{ stroke: '#A3ADB8', strokeDasharray: '3 5' }} content={<PensionTooltip />} />
                         <Line yAxisId="amount" type="monotone" dataKey="principal" stroke={incomeColor} strokeWidth={2.5} name="납입금" dot={{ r: 2 }} activeDot={{ r: 6 }} />
                         <Area yAxisId="amount" type="monotone" dataKey="total" fill="url(#pension-wash)" stroke={netWorthColor} strokeWidth={3} name="총액" dot={{ r: 2, fill: netWorthColor }} activeDot={{ r: 6, stroke: 'var(--panel)', strokeWidth: 3, fill: netWorthColor }} />
                         <Line yAxisId="returnRate" type="monotone" dataKey="returnRate" stroke={pensionReturnColor} strokeWidth={2.25} name="수익률" dot={triangleChartDot} activeDot={activeTriangleChartDot} />
@@ -951,10 +950,10 @@ export default function App() {
                     <div className="h-72">
                       <ResponsiveContainer>
                         <LineChart data={pensionComparison}>
-                          <CartesianGrid vertical={false} stroke="#D6D3C7" strokeDasharray="4 7" strokeOpacity={0.55} />
-                          <XAxis dataKey="xValue" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={pensionComparisonXTicks} tickFormatter={formatChartYear} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#8A887F' }} />
-                          <YAxis axisLine={false} tickLine={false} tickFormatter={(value) => `${Number(value).toFixed(0)}%`} tick={{ fontSize: 10, fill: '#8A887F' }} width={48} />
-                          <ReferenceLine y={0} stroke="#A9A49A" strokeOpacity={0.7} />
+                          <CartesianGrid vertical={false} stroke="#D5DCE2" strokeDasharray="4 7" strokeOpacity={0.55} />
+                          <XAxis dataKey="xValue" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={pensionComparisonXTicks} tickFormatter={formatChartYear} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#8A94A0' }} />
+                          <YAxis axisLine={false} tickLine={false} tickFormatter={(value) => `${Number(value).toFixed(0)}%`} tick={{ fontSize: 10, fill: '#8A94A0' }} width={48} />
+                          <ReferenceLine y={0} stroke="#A3ADB8" strokeOpacity={0.7} />
                           <Tooltip content={<PensionComparisonTooltip pensionLabel={pensionChartMode === 'savings' ? '연금저축 TWR' : '퇴직연금 TWR'} enabledBenchmarks={pensionBenchmarks} />} />
                           <Line type="monotone" dataKey="pensionReturn" stroke={pensionReturnColor} strokeWidth={2.5} name="연금 TWR" dot={{ r: 2.5, fill: pensionReturnColor }} activeDot={{ r: 6 }} />
                           {(Object.keys(marketBenchmarkLabels) as MarketBenchmarkKey[]).map((key) => pensionBenchmarks[key] && (
@@ -977,7 +976,7 @@ export default function App() {
 
               <section className="recent-card">
                 <div className="card-head">
-                  <h2>최근 거래</h2>
+                  <h2><TitleIcon icon={ListOrdered} />최근 거래</h2>
                   <button className="link-button" onClick={() => { setTab('거래내역'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>전체 보기 →</button>
                 </div>
                 <TransactionTable rows={recent.slice(0, 8)} />
@@ -986,60 +985,122 @@ export default function App() {
           )}
 
           {tab === '거래내역' && (
-            <div className="space-y-4">
-              <section className="tx-toolbar">
-                <PeriodSelect label="거래내역" periods={periodOptions} selected={effectivePeriod} onSelect={setSelectedPeriod} />
-                <div className="tx-filters">
-                  <input className="tx-search rounded-lg border border-zinc-300 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-950" placeholder="내용·메모 검색" value={search} onChange={(e) => setSearch(e.target.value)} />
-                  <select className="rounded-lg border border-zinc-300 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-950" value={category} onChange={(e) => setCategory(e.target.value)}>
-                    <option value="">카테고리 전체</option>
-                    {categoryOptions.map((item) => (
-                      <option key={item.id} value={item.name}>{item.name}</option>
+            <div className="tx-layout">
+              <aside className={`tx-panel ${txFiltersOpen ? 'is-open' : ''}`} aria-label="거래 필터">
+                <div className="tx-panel-block">
+                  <label className="tx-search-wrap">
+                    <Search size={16} strokeWidth={2.2} />
+                    <input className="tx-search" placeholder="내용·메모·태그 검색" value={search} onChange={(e) => setSearch(e.target.value)} />
+                  </label>
+                  <button type="button" className={`tx-filter-toggle ${txFiltersOpen ? 'is-on' : ''}`} aria-expanded={txFiltersOpen} onClick={() => setTxFiltersOpen((value) => !value)}>
+                    <SlidersHorizontal size={15} strokeWidth={2.2} />필터
+                  </button>
+                </div>
+                <div className="tx-panel-block is-collapsible">
+                  <div className="tx-panel-label">기간</div>
+                  <PeriodSelect label="거래내역" periods={periodOptions} selected={effectivePeriod} onSelect={setSelectedPeriod} />
+                </div>
+                <div className="tx-panel-block is-collapsible">
+                  <div className="tx-panel-label">구분</div>
+                  <div className="tx-type-toggle" role="radiogroup" aria-label="거래 구분">
+                    {([['', '전체'], ['expense', '지출'], ['income', '수입'], ['transfer', '이체']] as const).map(([value, label]) => (
+                      <button key={value || 'all'} type="button" role="radio" aria-checked={txType === value} className={`${txType === value ? 'is-active' : ''} ${value ? `is-${value}` : ''}`} onClick={() => { setTxType(value); setCategory(''); }}>{label}</button>
                     ))}
-                  </select>
-                  <select className="rounded-lg border border-zinc-300 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-950" value={asset} onChange={(e) => setAsset(e.target.value)}>
+                  </div>
+                </div>
+                <div className="tx-panel-block is-collapsible">
+                  <div className="tx-panel-label">정렬</div>
+                  <div className="tx-sort-list" role="radiogroup" aria-label="정렬">
+                    {([['date', '날짜순'], ['amount', '금액순'], ['createdAt', '등록순'], ['updatedAt', '수정순']] as const).map(([value, label]) => (
+                      <button key={value} type="button" role="radio" aria-checked={sortBy === value} className={sortBy === value ? 'is-active' : ''} onClick={() => setSortBy(value)}>
+                        <span className="tx-radio" />{label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="tx-panel-block is-collapsible">
+                  <div className="tx-panel-label">계좌</div>
+                  <select className="tx-select" value={asset} onChange={(e) => setAsset(e.target.value)}>
                     <option value="">계좌 전체</option>
                     {assetOptions.map((item) => (
                       <option key={item.id} value={item.name}>{item.name}</option>
                     ))}
                   </select>
-                  <select className="rounded-lg border border-zinc-300 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-950" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-                    <option value="date">날짜순</option>
-                    <option value="amount">금액순</option>
-                    <option value="createdAt">등록순</option>
-                    <option value="updatedAt">수정순</option>
-                  </select>
                 </div>
-              </section>
-              {(() => {
-                // 화면 표시용 요약: 지금 걸러진 거래의 건수와 수입·지출 합계
-                const rows = transactions.data ?? [];
-                const income = rows.filter((row) => row.type === 'income').reduce((sum, row) => sum + row.amount, 0);
-                const expense = rows.filter((row) => row.type === 'expense').reduce((sum, row) => sum + row.amount, 0);
-                return (
-                  <div className="tx-summary">
-                    <span><b>{rows.length.toLocaleString('ko-KR')}</b>건</span>
-                    <span>수입 <b className="text-income">{formatMoney(income)}</b></span>
-                    <span>지출 <b className="text-expense">{formatMoney(expense)}</b></span>
-                    <span>합계 <b>{formatMoney(income + expense)}</b></span>
+                <div className="tx-panel-block is-categories">
+                  <div className="tx-panel-label">카테고리</div>
+                  {(() => {
+                    // 선택한 달·구분의 카테고리별 건수/금액 (표시용)
+                    const totals = new Map<string, { count: number; amount: number }>();
+                    for (const row of calendarTransactions.data ?? []) {
+                      if (txType && row.type !== txType) continue;
+                      const name = row.category || '미분류';
+                      const current = totals.get(name) ?? { count: 0, amount: 0 };
+                      current.count += 1;
+                      current.amount += Math.abs(row.amount);
+                      totals.set(name, current);
+                    }
+                    const list = [...totals.entries()].sort((a, b) => b[1].amount - a[1].amount);
+                    if (category && !totals.has(category)) list.unshift([category, { count: 0, amount: 0 }]);
+                    return (
+                      <div className="tx-cat-list">
+                        <button type="button" className={`tx-cat-item ${category === '' ? 'is-active' : ''}`} onClick={() => setCategory('')}>
+                          <span className="tx-cat-all"><ListOrdered size={15} strokeWidth={2.2} /></span>
+                          <span className="tx-cat-name">전체</span>
+                        </button>
+                        {list.map(([name, value]) => (
+                          <button key={name} type="button" className={`tx-cat-item ${category === name ? 'is-active' : ''}`} onClick={() => setCategory(category === name ? '' : name)}>
+                            <CategoryIcon name={name} size={26} />
+                            <span className="tx-cat-name">{name}</span>
+                            <span className="tx-cat-count">{value.count}</span>
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+              </aside>
+              <div className="tx-content">
+                {(() => {
+                  // 화면 표시용 요약: 지금 걸러진 거래의 건수와 수입·지출 합계
+                  const rows = transactions.data ?? [];
+                  const income = rows.filter((row) => row.type === 'income').reduce((sum, row) => sum + row.amount, 0);
+                  const expense = rows.filter((row) => row.type === 'expense').reduce((sum, row) => sum + row.amount, 0);
+                  return (
+                    <div className="tx-summary-cards">
+                      <div className="tx-sum-card"><span>거래</span><strong>{rows.length.toLocaleString('ko-KR')}<small>건</small></strong></div>
+                      <div className="tx-sum-card tone-income"><span>수입</span><strong className="text-income">{formatMoney(income)}</strong></div>
+                      <div className="tx-sum-card tone-expense"><span>지출</span><strong className="text-expense">{formatMoney(expense)}</strong></div>
+                      <div className="tx-sum-card"><span>합계</span><strong className={income + expense < 0 ? 'text-expense' : 'text-gain'}>{formatMoney(income + expense)}</strong></div>
+                    </div>
+                  );
+                })()}
+                {(category || asset || search || txType) && (
+                  <div className="tx-active-filters">
+                    {txType && <button type="button" onClick={() => setTxType('')}>{({ expense: '지출', income: '수입', transfer: '이체' } as const)[txType]} <X size={12} /></button>}
+                    {category && <button type="button" onClick={() => setCategory('')}>{category} <X size={12} /></button>}
+                    {asset && <button type="button" onClick={() => setAsset('')}>{asset} <X size={12} /></button>}
+                    {search && <button type="button" onClick={() => setSearch('')}>“{search}” <X size={12} /></button>}
+                    <button type="button" className="is-reset" onClick={() => { setTxType(''); setCategory(''); setAsset(''); setSearch(''); }}>필터 초기화</button>
                   </div>
-                );
-              })()}
-              <TransactionTable rows={transactions.data ?? []} />
+                )}
+                <section className="tx-list-card">
+                  <TransactionTable rows={transactions.data ?? []} />
+                </section>
+              </div>
             </div>
           )}
 
-          {tab === '카테고리' && (
+          {tab === '통계' && (
             <div className="space-y-4">
               <div className="category-toolbar">
                 <div className="category-view-toggle">{(['monthly', 'yearly'] as const).map(mode => <button key={mode} aria-pressed={categoryPeriodMode === mode} className={categoryPeriodMode === mode ? 'is-active' : ''} onClick={() => { setCategoryPeriodMode(mode); setSelectedCategory(''); }}>{mode === 'monthly' ? '월간' : '연간'}</button>)}</div>
-                <PeriodSelect label="카테고리" periods={periodOptions} selected={categoryPeriodMode === 'monthly' ? effectivePeriod : effectiveCategoryYear} yearly={categoryPeriodMode === 'yearly'} onSelect={value => { if (categoryPeriodMode === 'monthly') setSelectedPeriod(value); else setCategoryYear(value); setSelectedCategory(''); }} />
+                <PeriodSelect label="통계" periods={periodOptions} selected={categoryPeriodMode === 'monthly' ? effectivePeriod : effectiveCategoryYear} yearly={categoryPeriodMode === 'yearly'} onSelect={value => { if (categoryPeriodMode === 'monthly') setSelectedPeriod(value); else setCategoryYear(value); setSelectedCategory(''); }} />
               </div>
+              {categoryPeriodMode === 'monthly' && <SpendingStats period={effectivePeriod} rows={calendarTransactions.data ?? []} prevRows={previousMonthExpenses.data ?? []} loading={calendarTransactions.loading} />}
               {categoryPeriodMode === 'yearly' ? <AnnualCategoryPanel data={annualCategory.data} type={categoryMode} loading={annualCategory.loading} onSelect={setSelectedCategory} onTypeChange={value => { setCategoryMode(value); setSelectedCategory(''); }} /> : <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-sm font-semibold">
-                    {effectivePeriod} 카테고리별 {categoryMode === 'expense' ? '지출' : '수입'}
-                  </h2>
+                  <h2><TitleIcon icon={ChartPie} tone={categoryMode === 'expense' ? 'expense' : 'income'} />{effectivePeriod} 카테고리별 {categoryMode === 'expense' ? '지출' : '수입'}</h2>
                   <div className="flex rounded-lg bg-zinc-100 p-1 text-xs dark:bg-zinc-800">
                     <button
                       className={`rounded-md px-3 py-1.5 font-semibold ${categoryMode === 'expense' ? 'seg-active' : 'text-zinc-500'}`}
@@ -1098,32 +1159,15 @@ export default function App() {
                       </PieChart>
                     </ResponsiveContainer>
                   </div>
-                  <div className="overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-800">
-                    <table className="min-w-full text-sm">
-                      <tbody>
-                        {(categoryExpense.data?.rows ?? []).map((row, index) => (
-                          <tr
-                            key={row.name}
-                            className={`cursor-pointer border-b border-zinc-100 dark:border-zinc-800 ${selectedCategory === row.name ? 'bg-accent-soft' : ''}`}
-                            onClick={() => setSelectedCategory(row.name)}
-                          >
-                            <td className="px-3 py-2.5"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: pieColors[index % pieColors.length] }} />{row.name}</td>
-                            <td className="category-share-cell px-3 py-2.5">
-                              {(() => {
-                                // 표시용 비중: 이 달 목록 합계 대비
-                                const total = (categoryExpense.data?.rows ?? []).reduce((sum, item) => sum + Math.abs(item.value), 0);
-                                const share = total ? Math.abs(row.value) / total : 0;
-                                return <><span className="category-share-bar"><i style={{ width: `${Math.max(2, share * 100)}%`, backgroundColor: pieColors[index % pieColors.length] }} /></span><b>{(share * 100).toFixed(1)}%</b></>;
-                              })()}
-                            </td>
-                            <td className={`px-3 py-2.5 text-right font-medium tabular-nums ${categoryMode === 'income' && row.signedValue < 0 ? 'text-expense' : ''}`}>
-                              {formatMoney(categoryMode === 'income' ? row.signedValue : row.value)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <CategoryBreakdown
+                    rows={categoryExpense.data?.rows ?? []}
+                    colors={pieColors}
+                    limit={12}
+                    selected={selectedCategory}
+                    onSelect={(name) => setSelectedCategory(selectedCategory === name ? '' : name)}
+                    showSigned={categoryMode === 'income'}
+                    emptyText={categoryMode === 'expense' ? '이 달의 지출이 없습니다.' : '이 달의 수입이 없습니다.'}
+                  />
                 </div>
               </section>}
               {selectedCategory && (
@@ -1143,30 +1187,79 @@ export default function App() {
           )}
 
           {tab === '캘린더' && (
-            <div className="space-y-4">
-              <PeriodSelect label="캘린더" periods={periodOptions} selected={effectivePeriod} onSelect={setSelectedPeriod} />
-              <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-sm font-semibold">{effectivePeriod} 캘린더</h2>
-                  <div className="flex gap-2 text-xs">
-                    <span className="rounded-lg bg-income-soft px-3 py-1 font-semibold text-income">수입 {formatMoney(calendarSummary.income)}</span>
-                    <span className="rounded-lg bg-expense-soft px-3 py-1 font-semibold text-expense">지출 {formatMoney(calendarSummary.expense)}</span>
+            <div className="cal-layout">
+              <section className="cal-card rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="cal-top">
+                  <MonthStepper periods={periodOptions} selected={effectivePeriod} onSelect={(period) => { setSelectedPeriod(period); setCalendarDay(''); }} />
+                  <div className="cal-totals">
+                    <span className="is-income"><i />수입 <b>{formatMoney(calendarSummary.income)}</b></span>
+                    <span className="is-expense"><i />지출 <b>{formatMoney(calendarSummary.expense)}</b></span>
                   </div>
                 </div>
                 <div className="cal-grid grid grid-cols-7 overflow-hidden text-xs">
                   {['일', '월', '화', '수', '목', '금', '토'].map((day) => (
                     <div key={day} className={`cal-head p-2 text-center font-semibold ${day === '일' ? 'text-expense' : day === '토' ? 'text-income' : 'text-zinc-500'}`}>{day}</div>
                   ))}
-                  {calendarCells.map((cell) => (
-                    <div key={cell.key} className={`cal-cell min-h-28 p-2 ${cell.currentMonth ? 'is-current' : 'is-outside'} ${cell.key === todayKey ? 'is-today' : ''}`} style={cell.currentMonth && cell.totals.expense > 0 ? ({ '--heat': `${Math.round(8 + (cell.totals.expense / calendarMaxExpense) * 30)}%` } as CSSProperties) : undefined}>
-                      <div className={`mb-1 font-semibold ${dayTextClass(cell.date)}`}>{cell.date.date()}</div>
-                      {koreanHolidays[cell.key] && <div className="mb-1 truncate text-[11px] font-semibold text-expense">{koreanHolidays[cell.key]}</div>}
-                      {cell.totals.income > 0 && <div className="truncate font-medium text-income">수 {formatMoney(cell.totals.income)}</div>}
-                      {cell.totals.expense > 0 && <div className="truncate font-medium text-expense">지 {formatMoney(cell.totals.expense)}</div>}
-                    </div>
+                  {(calendarCells.slice(35).every((cell) => !cell.currentMonth) ? calendarCells.slice(0, 35) : calendarCells).map((cell) => (
+                    <button
+                      type="button"
+                      key={cell.key}
+                      disabled={!cell.currentMonth}
+                      aria-pressed={activeCalendarDay === cell.key}
+                      onClick={() => setCalendarDay(cell.key)}
+                      className={`cal-cell ${cell.currentMonth ? 'is-current' : 'is-outside'} ${cell.key === todayKey ? 'is-today' : ''} ${activeCalendarDay === cell.key ? 'is-selected' : ''}`}
+                      style={cell.currentMonth && cell.totals.expense > 0 ? ({ '--heat': `${Math.round(6 + (cell.totals.expense / calendarMaxExpense) * 22)}%` } as CSSProperties) : undefined}
+                    >
+                      <span className={`cal-date ${dayTextClass(cell.date)}`}>{cell.date.date()}</span>
+                      {koreanHolidays[cell.key] && <span className="cal-holiday">{koreanHolidays[cell.key]}</span>}
+                      <span className="cal-amounts">
+                        {cell.totals.income > 0 && <span className="text-income">+{compactWon(cell.totals.income)}</span>}
+                        {cell.totals.expense > 0 && <span className="text-expense">-{compactWon(cell.totals.expense)}</span>}
+                      </span>
+                    </button>
                   ))}
                 </div>
+                <div className="cal-legend"><span><i className="is-low" />지출 적음</span><span><i className="is-high" />지출 많음</span><span><i className="is-today" />오늘</span></div>
               </section>
+              <aside className="cal-detail" aria-live="polite">
+                {(() => {
+                  if (!activeCalendarDay) {
+                    return <div className="empty-note">날짜를 누르면 그날의 거래가 여기에 표시됩니다.</div>;
+                  }
+                  const day = dayjs(activeCalendarDay);
+                  const rows = (calendarTransactions.data ?? []).filter((row) => row.date.slice(0, 10) === activeCalendarDay);
+                  const income = rows.filter((row) => row.type === 'income').reduce((sum, row) => sum + row.amount, 0);
+                  const expense = rows.filter((row) => row.type === 'expense').reduce((sum, row) => sum + row.amount, 0);
+                  return (
+                    <>
+                      <div className="cal-detail-head">
+                        <h2>{day.month() + 1}월 {day.date()}일 <small>({['일', '월', '화', '수', '목', '금', '토'][day.day()]})</small></h2>
+                        {koreanHolidays[activeCalendarDay] && <span className="cal-detail-holiday">{koreanHolidays[activeCalendarDay]}</span>}
+                      </div>
+                      <div className="cal-detail-sum">
+                        <div className="tone-income"><span>수입</span><b className="text-income">{formatMoney(income)}</b></div>
+                        <div className="tone-expense"><span>지출</span><b className="text-expense">{formatMoney(expense)}</b></div>
+                      </div>
+                      {rows.length ? (
+                        <ul className="cal-detail-list">
+                          {rows.map((row) => (
+                            <li key={row.id}>
+                              <CategoryIcon name={row.type === 'transfer' ? '이체' : row.category} size={34} />
+                              <span className="cal-detail-main">
+                                <b>{row.merchant || row.memo || row.category || '-'}</b>
+                                <small>{[row.category, row.asset].filter(Boolean).join(' · ')}</small>
+                              </span>
+                              <span className={`cal-detail-amount ${row.type === 'income' ? 'text-income' : row.type === 'expense' ? 'text-expense' : 'text-zinc-500'}`}>{formatMoney(row.amount)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <div className="cal-detail-empty"><CalendarCheck size={28} strokeWidth={1.8} /><b>거래가 없는 날</b><span>무지출일이에요.</span></div>
+                      )}
+                    </>
+                  );
+                })()}
+              </aside>
             </div>
           )}
 
@@ -1174,7 +1267,7 @@ export default function App() {
             <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="asset-head">
                 <div>
-                  <h2>자산 관리</h2>
+                  <h2><TitleIcon icon={Wallet} />자산 관리</h2>
                   <p>{assetEditMode ? '초기값·분류·계산 포함 여부를 바꾼 뒤 각 행의 저장을 눌러야 반영됩니다.' : '초기값 + 업로드된 거래 증감으로 계산한 현재 잔액입니다.'}</p>
                 </div>
                 <button className={`asset-edit-toggle ${assetEditMode ? 'is-on' : ''}`} onClick={() => setAssetEditMode((value) => !value)}>
@@ -1232,7 +1325,7 @@ export default function App() {
             <div className="space-y-4">
             <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="mb-4 flex items-center justify-between gap-3">
-                <h2 className="text-sm font-semibold">업로드한 엑셀 파일</h2>
+                <h2><TitleIcon icon={FileSpreadsheet} />업로드한 엑셀 파일</h2>
                 <span className="text-xs text-zinc-500">{imports.data?.length ?? 0}개</span>
               </div>
               <div className="overflow-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
@@ -1289,7 +1382,7 @@ export default function App() {
 
           {tab === '설정' && (
             <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <h2 className="mb-3 text-sm font-semibold">화면 설정</h2>
+              <h2 className="mb-3"><TitleIcon icon={Settings} />화면 설정</h2>
               <SettingsForm
                 section="settings"
                 settings={settings.data}
@@ -1386,7 +1479,7 @@ function AssetProjection({
       <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold">순자산 예측</h2>
+            <h2><TitleIcon icon={TrendingUp} tone="gain" />순자산 예측</h2>
             <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">연간 복리 증가율을 적용한 단순 추정값이며 실제 자산 계산에는 반영되지 않습니다.</p>
           </div>
           <button
@@ -1482,7 +1575,7 @@ function AssetProjection({
 
       <section className="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <h2 className="text-sm font-semibold">순자산 예측표</h2>
+          <h2><TitleIcon icon={Table2} tone="gain" />순자산 예측표</h2>
           <span className="text-[11px] text-zinc-400">셀에 마우스를 올리면 원 단위 전체 금액을 확인할 수 있습니다.</span>
         </div>
         <div className="w-full overflow-hidden">
@@ -1526,30 +1619,6 @@ function AssetProjection({
           </table>
         </div>
       </section>
-    </div>
-  );
-}
-
-function CategoryPercentList({ rows }: { rows: Array<{ name: string; value: number }> }) {
-  const total = rows.reduce((sum, row) => sum + Number(row.value || 0), 0);
-  if (!rows.length) {
-    return <div className="rounded-lg bg-zinc-50 p-3 text-xs text-zinc-500 dark:bg-zinc-800">표시할 지출이 없습니다.</div>;
-  }
-
-  return (
-    <div className="max-h-72 overflow-auto rounded-lg border border-zinc-200 text-xs dark:border-zinc-800">
-      {rows.map((row, index) => {
-        const percent = total ? (row.value / total) * 100 : 0;
-        return (
-          <div key={row.name} className="flex items-center justify-between gap-2 border-b border-zinc-100 px-3 py-2.5 last:border-b-0 dark:border-zinc-800">
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: pieColors[index % pieColors.length] }} />
-              <span className="truncate">{row.name}</span>
-            </span>
-            <span className="shrink-0 font-semibold text-zinc-600 dark:text-zinc-300">{percent.toFixed(1)}%</span>
-          </div>
-        );
-      })}
     </div>
   );
 }
@@ -1703,7 +1772,7 @@ function PensionSavingsManager({ data, onSaved }: { data?: PensionSavingsData | 
       <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <h2 className="text-sm font-semibold">연금저축 월별 관리</h2>
+            <h2><TitleIcon icon={Landmark} tone="warn" />연금저축 월별 관리</h2>
             <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">{data?.assetName ?? '삼성증권연금저축'} 거래에서 이체는 납입금, 수입·기타 거래는 수익으로 자동 반영됩니다.</p>
           </div>
           <div className="grid grid-cols-2 gap-x-5 gap-y-2 text-xs sm:grid-cols-4">
@@ -1759,7 +1828,7 @@ function RetirementPensionManager({ data, onSaved }: { data?: PensionSavingsData
       <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <h2 className="text-sm font-semibold">퇴직연금 월별 관리</h2>
+            <h2><TitleIcon icon={Landmark} tone="warn" />퇴직연금 월별 관리</h2>
             <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">자산 및 순자산 계산과 분리된 수동 데이터입니다. 월 납입금과 계좌잔액을 저장하면 월 수익이 자동 계산됩니다.</p>
           </div>
           <div className="grid grid-cols-2 gap-x-5 gap-y-2 text-xs sm:grid-cols-4">

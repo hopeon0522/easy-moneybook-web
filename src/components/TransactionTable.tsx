@@ -1,6 +1,7 @@
 import { Transaction } from '../types/domain';
 import { formatMoney, typeLabel } from '../utils/format';
 import { useMemo, useState } from 'react';
+import { CategoryIcon } from './CategoryIcon';
 
 export function TransactionTable({ rows }: { rows: Transaction[] }) {
   const [sortKey, setSortKey] = useState<'date' | 'type' | 'category' | 'asset' | 'merchant' | 'amount'>('date');
@@ -50,7 +51,7 @@ export function TransactionTable({ rows }: { rows: Transaction[] }) {
             <tr key={row.id}>
               <td className="tx-date" title={row.date.slice(0, 10)}>{shortDate(row.date)}</td>
               <td className="tx-type"><span className={`tx-badge is-${row.type}`}>{typeLabel(row.type)}</span></td>
-              <td className="tx-memo">{row.merchant || row.memo || row.category || '-'}</td>
+              <td className="tx-memo"><span className="tx-memo-inner"><CategoryIcon name={row.type === 'transfer' ? '이체' : row.category} size={28} /><span className="tx-memo-text">{row.merchant || row.memo || row.category || '-'}</span></span></td>
               <td className="tx-cat">{row.category || '-'}{row.subcategory ? <span className="tx-sub"> · {row.subcategory}</span> : null}</td>
               <td className="tx-asset">{row.asset || '-'}</td>
               <td className={`tx-amount text-right ${row.type === 'income' ? 'text-income' : row.type === 'expense' ? 'is-expense' : 'is-transfer'}`}>

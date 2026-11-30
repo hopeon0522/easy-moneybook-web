@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { ChartPie, Landmark, PiggyBank, Receipt, ShieldCheck, Wallet } from 'lucide-react';
+import { TitleIcon } from './TitleIcon';
 import type { DashboardData, Metadata } from '../types/domain';
 import { formatMoney } from '../utils/format';
 import {
@@ -111,7 +113,7 @@ export function WealthOverview({ data, assets, hideAllocationAmounts = false }: 
 
         <div className="allocation-card">
           <div className="card-head">
-            <h2>자산 구성</h2>
+            <h2><TitleIcon icon={ChartPie} />자산 구성</h2>
             <span className="muted-note">자산 탭 기준 현재 잔액</span>
           </div>
           {assetsLoading ? (
@@ -152,22 +154,22 @@ export function WealthOverview({ data, assets, hideAllocationAmounts = false }: 
 
       <section className="kpi-grid" aria-label="핵심 지표">
         <div className="kpi">
-          <span>저축률 · 이번 달</span>
+          <span className="kpi-label"><i className="kpi-icon tone-gain"><PiggyBank size={15} strokeWidth={2.2} /></i>저축률 · 이번 달</span>
           <strong className={view.rates.latest != null && view.rates.latest < 0 ? 'text-expense' : ''}>{formatPercent(view.rates.latest)}</strong>
           <small>최근 {view.rates.months}개월 평균 {formatPercent(view.rates.trailing)}</small>
         </div>
         <div className="kpi">
-          <span>월평균 지출</span>
+          <span className="kpi-label"><i className="kpi-icon tone-expense"><Receipt size={15} strokeWidth={2.2} /></i>월평균 지출</span>
           <strong>{formatMoney(view.rates.averageExpense)}</strong>
           <small>최근 {view.rates.months}개월 기준</small>
         </div>
         <div className="kpi">
-          <span>비상자금 커버리지</span>
+          <span className="kpi-label"><i className="kpi-icon tone-accent"><ShieldCheck size={15} strokeWidth={2.2} /></i>비상자금 커버리지</span>
           <strong>{view.liquidity.months == null ? '—' : `${view.liquidity.months.toFixed(1)}개월`}</strong>
           <small>현금·예금 {formatMoney(view.liquidity.cash)} ÷ 월평균 지출</small>
         </div>
         <div className="kpi">
-          <span>부채비율</span>
+          <span className="kpi-label"><i className="kpi-icon tone-warn"><Landmark size={15} strokeWidth={2.2} /></i>부채비율</span>
           <strong className={view.debtRatio != null && view.debtRatio >= 100 ? 'text-expense' : ''}>{view.debtRatio == null ? '—' : `${view.debtRatio.toFixed(1)}%`}</strong>
           <small>부채 ÷ 자산 (최근 월)</small>
         </div>
@@ -176,7 +178,7 @@ export function WealthOverview({ data, assets, hideAllocationAmounts = false }: 
       {view.holdings.length > 0 && (
         <section className="holdings-card">
           <div className="card-head">
-            <h2>주요 보유 자산</h2>
+            <h2><TitleIcon icon={Wallet} />주요 보유 자산</h2>
             <span className="muted-note">상위 {view.holdings.length}개 · 자산 대비 비중</span>
           </div>
           <ol className="holdings-list">
