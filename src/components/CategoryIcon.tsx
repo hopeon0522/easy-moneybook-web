@@ -33,10 +33,12 @@ import {
   TrendingUp,
   Users,
   Utensils,
+  Wallet,
   Wrench,
   Zap,
   type LucideIcon
 } from 'lucide-react';
+import type { AssetKind } from '../types/domain';
 
 // 카테고리 이름의 키워드로 아이콘·색을 고르는 표시 전용 규칙입니다. (데이터는 바꾸지 않음)
 // 위에서부터 먼저 맞는 규칙을 씁니다.
@@ -98,6 +100,27 @@ export function CategoryIcon({ name, size = 30, color }: { name: string | null |
   const tint = color ?? visual.color;
   return (
     <span className="cat-icon" style={{ width: size, height: size, color: tint, backgroundColor: `${tint}1F` }} aria-hidden="true">
+      <Icon size={Math.round(size * 0.55)} strokeWidth={2.1} />
+    </span>
+  );
+}
+
+// 자산 분류별 아이콘·색 (자산 탭 분류와 같은 의미)
+const assetKindVisuals: Record<AssetKind, { icon: LucideIcon; color: string }> = {
+  savings: { icon: PiggyBank, color: '#3B76D6' },
+  investment: { icon: TrendingUp, color: '#4CB872' },
+  realEstate: { icon: House, color: '#8B6FD6' },
+  card: { icon: CreditCard, color: '#F0A23B' },
+  checkCard: { icon: CreditCard, color: '#2BA3A4' },
+  loan: { icon: Landmark, color: '#E05656' },
+  other: { icon: Wallet, color: '#8A94A0' }
+};
+
+export function AssetKindIcon({ kind, size = 30 }: { kind: AssetKind; size?: number }) {
+  const visual = assetKindVisuals[kind] ?? assetKindVisuals.other;
+  const Icon = visual.icon;
+  return (
+    <span className="cat-icon" style={{ width: size, height: size, color: visual.color, backgroundColor: `${visual.color}1F` }} aria-hidden="true">
       <Icon size={Math.round(size * 0.55)} strokeWidth={2.1} />
     </span>
   );

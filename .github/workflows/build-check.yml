@@ -33,7 +33,7 @@ jobs:
           SMOKE_CHANNEL=chrome node smoke-test.mjs http://127.0.0.1:4173/
           cd "$GITHUB_WORKSPACE"
           test -f dist/version.json && cat dist/version.json
-          test -f dist/icons/mint/favicon.svg && test -f dist/icons/mint/apple-touch-icon.png
+          test -f dist/icons/teal/favicon.svg && test -f dist/icons/teal/apple-touch-icon.png
           if grep -q vendor-excel dist/index.html; then echo 'exceljs is loaded at startup'; exit 1; fi
       - name: Bundle sizes
         run: ls -la dist/assets | sort -k5 -n

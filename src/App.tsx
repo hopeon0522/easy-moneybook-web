@@ -2,10 +2,10 @@ import dayjs from 'dayjs';
 import { LayoutDashboard, ListOrdered, ChartPie, ChartColumn, CalendarDays, Wallet, Landmark, Archive, TrendingUp, Settings, Moon, Sun, MoreHorizontal, X, BookOpen, Table2, FileSpreadsheet, Search, CalendarCheck, SlidersHorizontal } from 'lucide-react';
 import { MonthStepper } from './components/MonthStepper';
 import { SpendingStats } from './components/SpendingStats';
-import { CategoryIcon } from './components/CategoryIcon';
+import { AssetKindIcon, CategoryIcon } from './components/CategoryIcon';
 import { TitleIcon } from './components/TitleIcon';
 import { CategoryBreakdown } from './components/CategoryBreakdown';
-import { type ComponentType, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentType, type CSSProperties, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Area,
   ComposedChart,
@@ -59,7 +59,7 @@ const benchmarkColors: Record<MarketBenchmarkKey, string> = {
   nasdaq100: '#8B6FD6',
   sp500: '#56B6E0'
 };
-const appVersion = 'v0.13.0';
+const appVersion = 'v0.13.1';
 const LoosePie = Pie as unknown as ComponentType<any>;
 const assetKindLabels: Record<AssetKind, string> = {
   savings: '저축',
@@ -1028,34 +1028,65 @@ export default function App() {
                   </select>
                 </div>
                 <div className="tx-panel-block is-categories">
-                  <div className="tx-panel-label">카테고리</div>
                   {(() => {
-                    // 선택한 달·구분의 카테고리별 건수/금액 (표시용)
-                    const totals = new Map<string, { count: number; amount: number }>();
+                    // 선택한 달·구분의 분류별 건수/금액 (표시용).
+                    // 이름이 자산(계좌)과 같은 분류는 이체 상대 계좌이므로 '자산'으로 따로 모아 자산 탭 순서대로 보여줍니다.
+                    const totals = new Map<string, { count: number; amount: number; expense: number; income: number; transfer: number }>();
                     for (const row of calendarTransactions.data ?? []) {
                       if (txType && row.type !== txType) continue;
                       const name = row.category || '미분류';
-                      const current = totals.get(name) ?? { count: 0, amount: 0 };
+                      const current = totals.get(name) ?? { count: 0, amount: 0, expense: 0, income: 0, transfer: 0 };
                       current.count += 1;
                       current.amount += Math.abs(row.amount);
+                      current[row.type] += 1;
                       totals.set(name, current);
                     }
-                    const list = [...totals.entries()].sort((a, b) => b[1].amount - a[1].amount);
-                    if (category && !totals.has(category)) list.unshift([category, { count: 0, amount: 0 }]);
-                    return (
-                      <div className="tx-cat-list">
-                        <button type="button" className={`tx-cat-item ${category === '' ? 'is-active' : ''}`} onClick={() => setCategory('')}>
-                          <span className="tx-cat-all"><ListOrdered size={15} strokeWidth={2.2} /></span>
-                          <span className="tx-cat-name">전체</span>
-                        </button>
-                        {list.map(([name, value]) => (
-                          <button key={name} type="button" className={`tx-cat-item ${category === name ? 'is-active' : ''}`} onClick={() => setCategory(category === name ? '' : name)}>
-                            <CategoryIcon name={name} size={26} />
-                            <span className="tx-cat-name">{name}</span>
-                            <span className="tx-cat-count">{value.count}</span>
-                          </button>
-                        ))}
+                    if (category && !totals.has(category)) totals.set(category, { count: 0, amount: 0, expense: 0, income: 0, transfer: 0 });
+                    const kindOrder = Object.keys(assetKindLabels) as AssetKind[];
+                    const assetByName = new Map(assetOptions.map((item) => [item.name, item]));
+                    const expenseList: Array<[string, { count: number; amount: number }]> = [];
+                    const incomeList: Array<[string, { count: number; amount: number }]> = [];
+                    const otherList: Array<[string, { count: number; amount: number }]> = [];
+                    const assetList: Array<{ name: string; count: number; kind: AssetKind; sortOrder: number }> = [];
+                    for (const [name, value] of totals) {
+                      const matched = assetByName.get(name);
+                      if (matched) assetList.push({ name, count: value.count, kind: matched.kind, sortOrder: matched.sortOrder });
+                      else if (value.expense >= value.income && value.expense >= value.transfer && value.expense > 0) expenseList.push([name, value]);
+                      else if (value.income >= value.transfer && value.income > 0) incomeList.push([name, value]);
+                      else otherList.push([name, value]);
+                    }
+                    const byAmount = (x: [string, { amount: number }], y: [string, { amount: number }]) => y[1].amount - x[1].amount;
+                    expenseList.sort(byAmount);
+                    incomeList.sort(byAmount);
+                    otherList.sort(byAmount);
+                    assetList.sort((x, y) => kindOrder.indexOf(x.kind) - kindOrder.indexOf(y.kind) || x.sortOrder - y.sortOrder || x.name.localeCompare(y.name, 'ko'));
+                    const item = (name: string, count: number, icon: ReactNode, badge?: string) => (
+                      <button key={name} type="button" className={`tx-cat-item ${category === name ? 'is-active' : ''}`} onClick={() => setCategory(category === name ? '' : name)}>
+                        {icon}
+                        <span className="tx-cat-name">{name}</span>
+                        {badge && <span className="tx-cat-kind">{badge}</span>}
+                        <span className="tx-cat-count">{count}</span>
+                      </button>
+                    );
+                    const section = (label: string, children: ReactNode[]) => children.length ? (
+                      <div className="tx-cat-section" key={label}>
+                        <div className="tx-panel-label">{label}</div>
+                        <div className="tx-cat-list">{children}</div>
                       </div>
+                    ) : null;
+                    return (
+                      <>
+                        <div className="tx-cat-list">
+                          <button type="button" className={`tx-cat-item ${category === '' ? 'is-active' : ''}`} onClick={() => setCategory('')}>
+                            <span className="tx-cat-all"><ListOrdered size={15} strokeWidth={2.2} /></span>
+                            <span className="tx-cat-name">전체 분류</span>
+                          </button>
+                        </div>
+                        {section('지출 분류', expenseList.map(([name, value]) => item(name, value.count, <CategoryIcon name={name} size={26} />)))}
+                        {section('수입 분류', incomeList.map(([name, value]) => item(name, value.count, <CategoryIcon name={name} size={26} />)))}
+                        {section('자산 (이체 계좌)', assetList.map((entry) => item(entry.name, entry.count, <AssetKindIcon kind={entry.kind} size={26} />, assetKindLabels[entry.kind])))}
+                        {section('기타 이체', otherList.map(([name, value]) => item(name, value.count, <CategoryIcon name="이체" size={26} />)))}
+                      </>
                     );
                   })()}
                 </div>

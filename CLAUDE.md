@@ -6,7 +6,7 @@
 
 ## 프로젝트 한 줄 요약
 편한가계부(Android) 백업 Excel(.xlsx)을 업로드해 브라우저에서 거래·자산·연금·순자산을 분석하는 개인 가계부 웹앱.
-배포: GitHub Pages (`https://github.com/hopeon0522/easy-moneybook-web`), 현재 버전 **v0.13.0**. 이전 상태 백업: 브랜치 `backup/v0.12.0`, `backup/v0.11.5`, `backup/v0.11.4`, `backup/v0.11.3`, `backup/v0.11.2`, `backup/v0.11.1`, `backup/v0.11.0`, `backup/v0.10.0`, 태그 `backup/v0.9.7-pre-claude`.
+배포: GitHub Pages (`https://github.com/hopeon0522/easy-moneybook-web`), 현재 버전 **v0.13.1**. 이전 상태 백업: 브랜치 `backup/v0.13.0`, `backup/v0.12.0`, `backup/v0.11.5`, `backup/v0.11.4`, `backup/v0.11.3`, `backup/v0.11.2`, `backup/v0.11.1`, `backup/v0.11.0`, `backup/v0.10.0`, 태그 `backup/v0.9.7-pre-claude`.
 
 ## 아키텍처 (중요)
 - **실제 운영 경로는 100% 프론트엔드**입니다. 개인 데이터는 브라우저 **IndexedDB**(`easy-moneybook-local` DB / `state` 스토어 / `primary` 키)에만 저장됩니다. (커밋 `7c32470 Store personal data locally in browser`)
@@ -71,7 +71,7 @@
 설정은 `settings` 테이블의 key/value 행으로 저장됩니다(백업에 포함). 새 설정을 추가할 때는 `AppSettings` 타입, `client.ts`의 `settingsDefaults`·`settings()`·`updateSettings()`, `App.tsx`의 `SettingsForm`을 함께 고칩니다. 예: `usIndexDollarBasis`, `hideAllocationAmounts`(대시보드 자산 구성 금액 숨기기, v0.11.5).
 
 ## 아이콘
-`public/icons/mint/`(v0.13 민트: favicon.svg·16·32·48 png, apple-touch-icon 180 꽉 찬 정사각형, mask-icon.svg; 이전 테라코타는 `public/icons/warm/`, 네이비는 `public/icons/`)와 `public/favicon.ico`(`?v=7`). 앱 큰 아이콘 원본은 `assets/app-icon/easy-moneybook-icon.svg`. 사파리는 아이콘을 오래 저장하므로 디자인을 바꿀 때는 파일 이름을 바꿉니다.
+`public/icons/teal/`(v0.13.1 민트, 사파리 캐시 때문에 v0.13.0의 `mint/`에서 이름 변경: favicon.svg·16·32·48 png, apple-touch-icon 180 꽉 찬 정사각형, mask-icon.svg; 이전 테라코타는 `public/icons/warm/`, 네이비는 `public/icons/`)와 `public/favicon.ico`(`?v=8`). 앱 큰 아이콘 원본은 `assets/app-icon/easy-moneybook-icon.svg`. 사파리는 아이콘을 오래 저장하므로 디자인을 바꿀 때는 파일 이름을 바꿉니다.
 
 ## 성능 메모 (v0.11.4)
 - `client.ts`의 `localData()`는 읽는 중인 작업을 공유해 저장소를 한 번만 읽습니다. `persist()`가 캐시를 갱신합니다.
@@ -104,7 +104,7 @@ Node 22 + pnpm 11을 사용합니다.
 - 그 이전 주요 기능: 순자산 추정 시뮬레이터(자산추정 탭, 시나리오 표), 통계청 순자산 상위 분위 비교, 연금저축/퇴직연금 수기 원장 및 벤치마크(KOSPI·S&P 등) 비교, 단일 파일 백업/복원, iPhone 파일 선택 지원.
 
 ## 화면 메모 (v0.13)
-- 거래내역: 왼쪽 필터 패널(검색·기간·구분·정렬·계좌·카테고리). 구분은 `api.transactions`의 `type` 파라미터. 모바일은 '필터' 버튼으로 접힘.
+- 거래내역: 왼쪽 필터 패널(검색·기간·구분·정렬·계좌·분류). 분류 목록은 지출 분류 / 수입 분류 / 자산(이체 계좌, 이름이 자산과 같은 분류를 자산 탭 순서로, 자산 분류 배지 표시) / 기타 이체로 나뉨(v0.13.1). 구분은 `api.transactions`의 `type` 파라미터. 모바일은 '필터' 버튼으로 접힘.
 - 캘린더: 날짜를 누르면 오른쪽(모바일은 아래) 상세 패널. 선택 없으면 오늘 → 거래 있는 마지막 날.
 - 통계(구 카테고리): 월간 보기에 KPI·지출 흐름(누적/일별, 전월 점선)·지출 히트맵(하루 평균 대비 0/0.5/1/1.5배)·요일 패턴, 그 아래 카테고리별 분석. 연간 보기는 기존 `AnnualCategoryPanel`.
 

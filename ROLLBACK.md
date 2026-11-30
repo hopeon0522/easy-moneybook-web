@@ -105,3 +105,10 @@ Pre-release state: v0.12.0 (`94d29b8`), saved as branch `backup/v0.12.0`.
 - 캘린더: month stepper, compact amounts, click a day to see its transactions in a side panel.
 - 카테고리 tab renamed 통계 (smoke test updated). Monthly view adds total spend, change vs. the same days of last month, daily average, no-spend days, cumulative/daily spending chart vs. last month, spending heatmap (relative to the month's daily average) and weekday pattern. It reads last month's expenses with one extra read-only `api.transactions` call; no calculation or storage code changed (`src/api/client.ts` version string only).
 Rollback: `git revert <v0.13.0 commit>` and push, or `git checkout backup/v0.12.0 -- . && git commit` and push.
+
+# v0.13.1 transaction category sections + favicon cache refresh
+
+Pre-release state: v0.13.0 (`1317096`), saved as branch `backup/v0.13.0`.
+- 거래내역 filter panel splits the list into 지출 분류 / 수입 분류 / 자산 (이체 계좌) / 기타 이체. A category whose name matches an account is shown under 자산, ordered like the 자산 tab (kind order, then sortOrder) with the kind label (저축, 부동산 …). Display only; the filter still sends the same `category` value.
+- Mint icons moved from `public/icons/mint/` to `public/icons/teal/` and `favicon.ico?v=8` so browsers that cached the old icon fetch it again.
+Rollback: `git revert <v0.13.1 commit>` and push.
