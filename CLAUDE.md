@@ -6,7 +6,7 @@
 
 ## 프로젝트 한 줄 요약
 편한가계부(Android) 백업 Excel(.xlsx)을 업로드해 브라우저에서 거래·자산·연금·순자산을 분석하는 개인 가계부 웹앱.
-배포: GitHub Pages (`https://github.com/hopeon0522/easy-moneybook-web`), 현재 버전 **v0.13.4**. 이전 상태 백업: 브랜치 `backup/v0.13.3`, `backup/v0.13.2`, `backup/v0.13.1`, `backup/v0.13.0`, `backup/v0.12.0`, `backup/v0.11.5`, `backup/v0.11.4`, `backup/v0.11.3`, `backup/v0.11.2`, `backup/v0.11.1`, `backup/v0.11.0`, `backup/v0.10.0`, 태그 `backup/v0.9.7-pre-claude`.
+배포: GitHub Pages (`https://github.com/hopeon0522/easy-moneybook-web`), 현재 버전 **v0.13.5**. 이전 상태 백업: 브랜치 `backup/v0.13.4`, `backup/v0.13.3`, `backup/v0.13.2`, `backup/v0.13.1`, `backup/v0.13.0`, `backup/v0.12.0`, `backup/v0.11.5`, `backup/v0.11.4`, `backup/v0.11.3`, `backup/v0.11.2`, `backup/v0.11.1`, `backup/v0.11.0`, `backup/v0.10.0`, 태그 `backup/v0.9.7-pre-claude`.
 
 ## 아키텍처 (중요)
 - **실제 운영 경로는 100% 프론트엔드**입니다. 개인 데이터는 브라우저 **IndexedDB**(`easy-moneybook-local` DB / `state` 스토어 / `primary` 키)에만 저장됩니다. (커밋 `7c32470 Store personal data locally in browser`)
@@ -115,6 +115,7 @@ Node 22 + pnpm 11을 사용합니다.
 - 설정의 Y축 간격으로 눈금이 4개 미만이면 `densifyTicks`가 중간 눈금을 넣습니다(설정값은 그대로).
 - 통계 탭 카테고리 차트는 가운데에 합계(마우스를 올리면 그 분류)를 보여주는 도넛입니다.
 - 순자산 차트(월간)에 기간 버튼 1년·3년·전체 + 기간 증감 요약(v0.13.4). 기간을 줄이면 X축 눈금을 3·6개월로 촘촘하게(`gridMonthTicksFrom`). 연별 요약 표 등 다른 계산은 전체 데이터 그대로.
+- 연금 차트 색(v0.13.5): 총액 민트 `pensionTotalColor`(#1F9697, 면 채움) · 납입금 회색 점선 `pensionPrincipalColor`(#94A3B8, 원금 기준선) · 수익률 주황 `pensionReturnColor`(#F0A23B, 옅게, 오른쪽 축 — 순자산 차트의 부채율과 같은 규칙). 지수 비교: 연금 TWR 민트 실선, 코스피 파랑·나스닥100 보라·S&P500 주황 점선.
 - 대시보드 '월별 수입/지출'은 `monthlyCashflow`(최근 12개월, 표와 같은 값) 막대 + 순수익 선. 통계 탭 연간 보기 '분류별 월별 금액' 위에 상위 5개 분류 + 그 외 누적 막대.
 
 ## 다음 후보

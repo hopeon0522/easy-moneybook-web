@@ -53,15 +53,18 @@ const incomeColor = '#3B76D6';
 const expenseColor = '#E05656';
 const netWorthColor = '#2BA3A4';
 const debtRatioColor = '#F0A23B';
-const pensionReturnColor = '#8B6FD6';
+const pensionReturnColor = '#F0A23B';
+// 연금 차트 전용: 총액(민트) · 납입금(회색 점선, 원금 기준선) · 수익률(주황, 오른쪽 축) — 서로 겹치지 않는 색
+const pensionTotalColor = '#1F9697';
+const pensionPrincipalColor = '#94A3B8';
 // 순수익 선: 테마의 본문색(다크 모드에서는 밝게)
 const cashflowNetColor = 'rgb(var(--c-ink))';
 const benchmarkColors: Record<MarketBenchmarkKey, string> = {
   kospi: '#3B76D6',
   nasdaq100: '#8B6FD6',
-  sp500: '#56B6E0'
+  sp500: '#F0A23B'
 };
-const appVersion = 'v0.13.4';
+const appVersion = 'v0.13.5';
 const LoosePie = Pie as unknown as ComponentType<any>;
 const assetKindLabels: Record<AssetKind, string> = {
   savings: '저축',
@@ -941,9 +944,10 @@ export default function App() {
                       </div>
                     )}
                     {pensionChartView === 'assets' && pensionRows.length > 0 && <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-xs">
-                      <span className="text-zinc-500">납입금 <strong className="ml-1 text-income">{formatMoney(pensionRows[pensionRows.length - 1].principal)}</strong></span>
-                      <span className="text-zinc-500">수익 <strong className={`ml-1 ${pensionRows[pensionRows.length - 1].profit < 0 ? 'text-expense' : 'text-gain'}`}>{formatMoney(pensionRows[pensionRows.length - 1].profit)}</strong></span>
-                      <span className="text-zinc-500">총액 <strong className="ml-1 text-zinc-950 dark:text-white">{formatMoney(pensionRows[pensionRows.length - 1].total)}</strong></span>
+                      <span className="pension-key text-zinc-500"><i className="is-dashed" style={{ borderColor: pensionPrincipalColor }} />납입금 <strong className="ml-1 text-zinc-700 dark:text-zinc-200">{formatMoney(pensionRows[pensionRows.length - 1].principal)}</strong></span>
+                      <span className="pension-key text-zinc-500"><i style={{ background: pensionTotalColor }} />총액 <strong className="ml-1 text-accent">{formatMoney(pensionRows[pensionRows.length - 1].total)}</strong></span>
+                      <span className="pension-key text-zinc-500">수익 <strong className={`ml-1 ${pensionRows[pensionRows.length - 1].profit < 0 ? 'text-expense' : 'text-gain'}`}>{formatMoney(pensionRows[pensionRows.length - 1].profit)}</strong></span>
+                      <span className="pension-key text-zinc-500"><i style={{ background: pensionReturnColor }} />수익률 <span className="ml-1 text-[10.5px]">오른쪽 축</span></span>
                     </div>}
                   </div>
                 </div>
@@ -951,7 +955,7 @@ export default function App() {
                   <div className="h-72">
                     <ResponsiveContainer>
                       <ComposedChart data={pensionRows} margin={{ top: 14, right: 4, bottom: 8, left: 0 }}>
-                        <defs><linearGradient id="pension-wash" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={netWorthColor} stopOpacity={0.14} /><stop offset="100%" stopColor={netWorthColor} stopOpacity={0.01} /></linearGradient></defs>
+                        <defs><linearGradient id="pension-wash" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={pensionTotalColor} stopOpacity={0.22} /><stop offset="100%" stopColor={pensionTotalColor} stopOpacity={0.02} /></linearGradient></defs>
                         <CartesianGrid stroke="transparent" />
                         <XAxis
                           dataKey="xValue"
@@ -969,9 +973,9 @@ export default function App() {
                         {pensionXTicks.map((tick) => <ReferenceLine key={`pension-x-${tick}`} x={tick} yAxisId="amount" stroke="#D5DCE2" strokeDasharray="4 7" strokeOpacity={0.55} />)}
                         {pensionYTicks.map((tick) => <ReferenceLine key={`pension-y-${tick}`} y={tick} yAxisId="amount" stroke="#D5DCE2" strokeDasharray="4 7" strokeOpacity={0.55} />)}
                         <Tooltip cursor={{ stroke: '#A3ADB8', strokeDasharray: '3 5' }} content={<PensionTooltip />} />
-                        <Line yAxisId="amount" type="linear" dataKey="principal" stroke={incomeColor} strokeWidth={2} name="납입금" dot={false} activeDot={{ r: 6 }} />
-                        <Area yAxisId="amount" type="linear" dataKey="total" fill="url(#pension-wash)" stroke={netWorthColor} strokeWidth={2.5} name="총액" dot={false} activeDot={{ r: 6, stroke: 'var(--panel)', strokeWidth: 3, fill: netWorthColor }} />
-                        <Line yAxisId="returnRate" type="linear" dataKey="returnRate" stroke={pensionReturnColor} strokeWidth={1.75} name="수익률" dot={false} activeDot={activeTriangleChartDot} />
+                        <Line yAxisId="amount" type="linear" dataKey="principal" stroke={pensionPrincipalColor} strokeWidth={2} strokeDasharray="6 4" name="납입금" dot={false} activeDot={{ r: 5, fill: pensionPrincipalColor, strokeWidth: 0 }} />
+                        <Area yAxisId="amount" type="linear" dataKey="total" fill="url(#pension-wash)" stroke={pensionTotalColor} strokeWidth={2.75} name="총액" dot={false} activeDot={{ r: 6, stroke: 'rgb(var(--c-surface))', strokeWidth: 3, fill: pensionTotalColor }} />
+                        <Line yAxisId="returnRate" type="linear" dataKey="returnRate" stroke={pensionReturnColor} strokeWidth={1.5} strokeOpacity={0.6} name="수익률" dot={false} activeDot={activeTriangleChartDot} />
                       </ComposedChart>
                     </ResponsiveContainer>
                   </div>
@@ -985,7 +989,7 @@ export default function App() {
                           <YAxis axisLine={false} tickLine={false} tickFormatter={(value) => `${Number(value).toFixed(0)}%`} tick={{ fontSize: 10, fill: '#8A94A0' }} width={48} />
                           <ReferenceLine y={0} stroke="#A3ADB8" strokeOpacity={0.7} />
                           <Tooltip content={<PensionComparisonTooltip pensionLabel={pensionChartMode === 'savings' ? '연금저축 TWR' : '퇴직연금 TWR'} enabledBenchmarks={pensionBenchmarks} />} />
-                          <Line type="linear" dataKey="pensionReturn" stroke={pensionReturnColor} strokeWidth={2.5} name="연금 TWR" dot={false} activeDot={{ r: 6 }} />
+                          <Line type="linear" dataKey="pensionReturn" stroke={pensionTotalColor} strokeWidth={2.75} name="연금 TWR" dot={false} activeDot={{ r: 6, fill: pensionTotalColor, strokeWidth: 0 }} />
                           {(Object.keys(marketBenchmarkLabels) as MarketBenchmarkKey[]).map((key) => pensionBenchmarks[key] && (
                             <Line key={key} type="linear" dataKey={`${key}Return`} stroke={benchmarkColors[key]} strokeWidth={1.5} strokeDasharray="6 4" name={marketBenchmarkLabels[key]} dot={false} activeDot={{ r: 4, fill: benchmarkColors[key], strokeWidth: 0 }} />
                           ))}
@@ -993,9 +997,9 @@ export default function App() {
                       </ResponsiveContainer>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-zinc-500">
-                      <span className="flex items-center gap-1.5"><span className="h-0.5 w-5" style={{ backgroundColor: pensionReturnColor }} />{pensionChartMode === 'savings' ? '연금저축 TWR' : '퇴직연금 TWR'}</span>
+                      <span className="flex items-center gap-1.5"><span className="h-0.5 w-5" style={{ backgroundColor: pensionTotalColor }} />{pensionChartMode === 'savings' ? '연금저축 TWR' : '퇴직연금 TWR'}</span>
                       {(Object.keys(marketBenchmarkLabels) as MarketBenchmarkKey[]).map((key) => pensionBenchmarks[key] && (
-                        <span key={key} className="flex items-center gap-1.5"><span className="w-5 border-t border-dashed" style={{ borderColor: benchmarkColors[key] }} />{marketBenchmarkLabels[key]}</span>
+                        <span key={key} className="flex items-center gap-1.5"><span className="w-5 border-t-2 border-dashed" style={{ borderColor: benchmarkColors[key] }} />{marketBenchmarkLabels[key]}</span>
                       ))}
                     </div>
                   </div>
@@ -1744,10 +1748,10 @@ function PensionTooltip({
     <ChartTip
       title={typeof label === 'number' ? dayjs(label).format('YYYY년 M월') : label}
       rows={[
-        { label: '납입금', value: formatMoney(principal), color: incomeColor },
+        { label: '납입금', value: formatMoney(principal), color: pensionPrincipalColor, dashed: true },
         { label: '수익', value: formatMoney(profit), valueClass: profit < 0 ? 'text-expense' : 'text-gain' },
         { label: '수익률', value: returnRate == null ? '-' : `${returnRate.toFixed(2)}%`, color: pensionReturnColor },
-        { label: '총액', value: formatMoney(Number(row?.total ?? 0)), color: netWorthColor, divider: true }
+        { label: '총액', value: formatMoney(Number(row?.total ?? 0)), color: pensionTotalColor, divider: true }
       ]}
     />
   );
@@ -1770,7 +1774,7 @@ function PensionComparisonTooltip({
     <ChartTip
       title={row?.month}
       rows={[
-        { label: pensionLabel, value: `${Number(row?.pensionReturn ?? 0).toFixed(2)}%`, color: pensionReturnColor },
+        { label: pensionLabel, value: `${Number(row?.pensionReturn ?? 0).toFixed(2)}%`, color: pensionTotalColor },
         ...(Object.keys(marketBenchmarkLabels) as MarketBenchmarkKey[])
           .filter((key) => enabledBenchmarks[key])
           .map((key) => ({

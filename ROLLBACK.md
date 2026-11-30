@@ -137,3 +137,10 @@ Pre-release state: v0.13.3 (`e6d535b`), saved as branch `backup/v0.13.3`.
 - 통계 tab, yearly view: stacked monthly bars for the top 5 categories plus 그 외 above the 분류별 월별 금액 table.
 - No calculation or storage code changed (`src/api/client.ts` version string only).
 Rollback: `git revert <v0.13.4 commit>` and push.
+
+# v0.13.5 pension chart colours
+
+Pre-release state: v0.13.4 (`470226e`), saved as branch `backup/v0.13.4`.
+- Pension chart: total in mint with fill, contributions as a grey dashed baseline, return rate in a faint orange on the right axis (was blue / teal / purple, hard to tell apart). Header shows a small legend.
+- Index comparison: pension TWR in mint; S&P500 changed from sky blue to orange so it no longer looks like the pension line. Colour constants only.
+Rollback: `git revert <v0.13.5 commit>` and push.
