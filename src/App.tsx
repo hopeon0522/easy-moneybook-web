@@ -4,6 +4,7 @@ import { MonthStepper } from './components/MonthStepper';
 import { SpendingStats } from './components/SpendingStats';
 import { AssetKindIcon, CategoryIcon } from './components/CategoryIcon';
 import { TitleIcon } from './components/TitleIcon';
+import { ChartTip, SeriesTooltip } from './components/ChartTip';
 import { CategoryBreakdown } from './components/CategoryBreakdown';
 import { type ComponentType, type CSSProperties, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -19,7 +20,6 @@ import {
   PieChart,
   ReferenceLine,
   ResponsiveContainer,
-  Sector,
   Tooltip,
   XAxis,
   YAxis
@@ -59,7 +59,7 @@ const benchmarkColors: Record<MarketBenchmarkKey, string> = {
   nasdaq100: '#8B6FD6',
   sp500: '#56B6E0'
 };
-const appVersion = 'v0.13.1';
+const appVersion = 'v0.13.2';
 const LoosePie = Pie as unknown as ComponentType<any>;
 const assetKindLabels: Record<AssetKind, string> = {
   savings: '저축',
@@ -114,20 +114,6 @@ const koreanHolidays: Record<string, string> = {
   '2026-12-25': '성탄절'
 };
 
-function categoryLabel(props: { name?: string; cx?: number; cy?: number; midAngle?: number; innerRadius?: number; outerRadius?: number; percent?: number }) {
-  const { name = '', cx = 0, cy = 0, midAngle = 0, innerRadius = 0, outerRadius = 0, percent = 0 } = props;
-  if (percent < 0.06) return null;
-  const radius = innerRadius + (outerRadius - innerRadius) * 0.62;
-  const x = cx + radius * Math.cos((-midAngle * Math.PI) / 180);
-  const y = cy + radius * Math.sin((-midAngle * Math.PI) / 180);
-  const label = name.length > 7 ? `${name.slice(0, 7)}…` : name;
-  return (
-    <text x={x} y={y} fill="#fff" textAnchor="middle" dominantBaseline="central" fontSize={11} fontWeight={700} pointerEvents="none">
-      {label}
-    </text>
-  );
-}
-
 /** 캘린더 칸처럼 좁은 곳에 쓰는 짧은 금액 표기 (표시 전용) */
 function compactWon(value: number): string {
   const abs = Math.abs(value);
@@ -161,6 +147,14 @@ function formatCompactMoney(value: number) {
   const absolute = Math.abs(value);
   if (absolute >= 100_000_000) return `${(value / 100_000_000).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}억`;
   if (absolute >= 10_000) return `${Math.round(value / 10_000).toLocaleString('ko-KR')}만`;
+  return Math.round(value).toLocaleString('ko-KR');
+}
+
+/** 차트 축 눈금용: 중간 눈금(예: 5.25억)도 정확히 보이도록 소수 둘째 자리까지 */
+function formatAxisMoney(value: number) {
+  const absolute = Math.abs(value);
+  if (absolute >= 100_000_000) return `${(value / 100_000_000).toLocaleString('ko-KR', { maximumFractionDigits: 2 })}억`;
+  if (absolute >= 10_000) return `${(value / 10_000).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}만`;
   return Math.round(value).toLocaleString('ko-KR');
 }
 
@@ -341,9 +335,22 @@ function amountGridTicks(values: number[], intervalWon: number) {
   return Array.from({ length: count }, (_, index) => start + index * unit);
 }
 
-function triangleChartDot(props: { cx?: number; cy?: number; stroke?: string }) {
-  const { cx = 0, cy = 0, stroke = pensionReturnColor } = props;
-  return <path d={`M ${cx} ${cy - 4} L ${cx + 4} ${cy + 3} L ${cx - 4} ${cy + 3} Z`} fill={stroke} stroke="#fff" strokeWidth={0.75} />;
+/** 설정한 간격으로 눈금이 너무 적게(4개 미만) 나오면 사이에 중간 눈금을 넣습니다. (표시 전용, 최대 2번) */
+function densifyTicks(ticks: number[]) {
+  let result = ticks;
+  for (let round = 0; round < 2 && result.length >= 2 && result.length < 4; round += 1) {
+    result = result.flatMap((tick, index) => (index === 0 ? [tick] : [(result[index - 1] + tick) / 2, tick]));
+  }
+  return result;
+}
+
+/** 선의 마지막 값에만 점을 찍습니다. length = 차트 데이터 행 수 */
+function lastPointDot(color: string, length: number) {
+  return (props: { cx?: number; cy?: number; index?: number }) => {
+    const { cx, cy, index = 0 } = props;
+    if (cx == null || cy == null || index !== length - 1) return <g key={`dot-${index}`} />;
+    return <circle key={`dot-${index}`} cx={cx} cy={cy} r={4.5} fill={color} stroke="rgb(var(--c-surface))" strokeWidth={2} />;
+  };
 }
 
 function activeTriangleChartDot(props: { cx?: number; cy?: number; fill?: string }) {
@@ -376,34 +383,6 @@ function useUndoableText(initialValue: string) {
   }
 
   return { value, setValue, onKeyDown };
-}
-
-function ActivePieSector(props: {
-  cx?: number;
-  cy?: number;
-  midAngle?: number;
-  innerRadius?: number;
-  outerRadius?: number;
-  startAngle?: number;
-  endAngle?: number;
-  fill?: string;
-}) {
-  const { cx = 0, cy = 0, midAngle = 0, innerRadius = 0, outerRadius = 0, startAngle = 0, endAngle = 0, fill = '#2BA3A4' } = props;
-  const offset = 10;
-  const x = cx + offset * Math.cos((-midAngle * Math.PI) / 180);
-  const y = cy + offset * Math.sin((-midAngle * Math.PI) / 180);
-  return (
-    <Sector
-      className="pie-active-sector"
-      cx={x}
-      cy={y}
-      innerRadius={innerRadius}
-      outerRadius={outerRadius + 8}
-      startAngle={startAngle}
-      endAngle={endAngle}
-      fill={fill}
-    />
-  );
 }
 
 export default function App() {
@@ -568,7 +547,7 @@ export default function App() {
   const chartGridXMonths = settings.data?.chartGridXMonths ?? 12;
   const chartGridYWon = settings.data?.chartGridYWon ?? 100_000_000;
   const netWorthXTicks = useMemo(() => gridMonthTicks(netWorthRows, chartGridXMonths), [chartGridXMonths, netWorthRows]);
-  const netWorthYTicks = useMemo(() => moneyGridTicks(netWorthRows, chartGridYWon), [chartGridYWon, netWorthRows]);
+  const netWorthYTicks = useMemo(() => densifyTicks(moneyGridTicks(netWorthRows, chartGridYWon)), [chartGridYWon, netWorthRows]);
   const savingsPensionRows = useMemo(
     () =>
       (dashboard.data?.pensionLine ?? []).map((row) => ({
@@ -601,7 +580,7 @@ export default function App() {
   const pensionChartGridYWon = settings.data?.pensionChartGridYWon ?? 10_000_000;
   const pensionXTicks = useMemo(() => gridMonthTicks(pensionRows, pensionChartGridXMonths), [pensionChartGridXMonths, pensionRows]);
   const pensionYTicks = useMemo(
-    () => amountGridTicks(pensionRows.flatMap((row) => [row.principal, row.total]), pensionChartGridYWon),
+    () => densifyTicks(amountGridTicks(pensionRows.flatMap((row) => [row.principal, row.total]), pensionChartGridYWon)),
     [pensionChartGridYWon, pensionRows]
   );
   const selectedPensionPerformance = pensionChartMode === 'savings' ? pensionPerformance.data?.savings ?? [] : pensionPerformance.data?.retirement ?? [];
@@ -771,8 +750,8 @@ export default function App() {
                       <BarChart data={dashboard.data?.monthlyBars ?? []}>
                         <CartesianGrid stroke="#E8ECEF" vertical={false} />
                         <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#8A94A0' }} />
-                        <YAxis axisLine={false} tickLine={false} tickFormatter={(value) => `${Math.round(Number(value) / 10000)}만`} tick={{ fontSize: 11, fill: '#8A94A0' }} />
-                        <Tooltip formatter={(value) => formatMoney(Number(value))} />
+                        <YAxis axisLine={false} tickLine={false} tickFormatter={(value) => formatAxisMoney(Number(value))} tick={{ fontSize: 11, fill: '#8A94A0' }} />
+                        <Tooltip cursor={{ fill: 'rgb(128 128 128 / .07)' }} content={<SeriesTooltip formatLabel={(label) => (label ? dayjs(`${label}-01`).format('YYYY년 M월') : '')} />} />
                         <Bar dataKey="income" fill={incomeColor} name="수입" radius={[7, 7, 0, 0]} className="chart-hover" />
                         <Bar dataKey="expense" fill={expenseColor} name="지출" radius={[7, 7, 0, 0]} className="chart-hover" />
                       </BarChart>
@@ -809,7 +788,7 @@ export default function App() {
                         yAxisId="netWorth"
                         axisLine={false}
                         tickLine={false}
-                        tickFormatter={(value) => formatCompactMoney(Number(value))}
+                        tickFormatter={(value) => formatAxisMoney(Number(value))}
                         ticks={netWorthYTicks}
                         domain={[netWorthYTicks[0] ?? 'auto', netWorthYTicks[netWorthYTicks.length - 1] ?? 'auto']}
                         tick={{ fontSize: 10, fill: '#8A94A0' }}
@@ -823,8 +802,8 @@ export default function App() {
                         <ReferenceLine key={`y-${tick}`} y={tick} yAxisId="netWorth" stroke="#D5DCE2" strokeDasharray="4 7" strokeOpacity={0.55} />
                       ))}
                       <Tooltip cursor={{ stroke: '#A3ADB8', strokeDasharray: '3 5' }} content={<NetWorthTooltip mode={netWorthMode} />} />
-                      <Area yAxisId="netWorth" type="monotone" dataKey="netWorth" stroke={netWorthColor} fill="url(#wealth-wash)" strokeWidth={3} name="순자산" dot={{ r: 2, fill: netWorthColor }} activeDot={{ r: 6, strokeWidth: 3, stroke: 'var(--panel)', fill: netWorthColor }} />
-                      <Line yAxisId="debtRatio" type="monotone" dataKey="debtRatio" stroke={debtRatioColor} strokeWidth={1.75} strokeDasharray="5 5" name="부채율" dot={triangleChartDot} activeDot={activeTriangleChartDot} />
+                      <Area yAxisId="netWorth" type="linear" dataKey="netWorth" stroke={netWorthColor} fill="url(#wealth-wash)" strokeWidth={2.5} name="순자산" dot={lastPointDot(netWorthColor, netWorthRows.length)} activeDot={{ r: 6, strokeWidth: 3, stroke: 'var(--panel)', fill: netWorthColor }} />
+                      <Line yAxisId="debtRatio" type="linear" dataKey="debtRatio" stroke={debtRatioColor} strokeWidth={1.75} strokeDasharray="5 5" name="부채율" dot={false} activeDot={activeTriangleChartDot} />
                     </ComposedChart>
                   </ResponsiveContainer>
                 </div>
@@ -934,14 +913,14 @@ export default function App() {
                           tickLine={false}
                           tick={{ fontSize: 11, fill: '#8A94A0' }}
                         />
-                        <YAxis yAxisId="amount" axisLine={false} tickLine={false} ticks={pensionYTicks} domain={[pensionYTicks[0] ?? 'auto', pensionYTicks[pensionYTicks.length - 1] ?? 'auto']} tickFormatter={(value) => `${Math.round(Number(value) / 10_000)}만`} tick={{ fontSize: 10, fill: '#8A94A0' }} width={62} />
+                        <YAxis yAxisId="amount" axisLine={false} tickLine={false} ticks={pensionYTicks} domain={[pensionYTicks[0] ?? 'auto', pensionYTicks[pensionYTicks.length - 1] ?? 'auto']} tickFormatter={(value) => formatAxisMoney(Number(value))} tick={{ fontSize: 10, fill: '#8A94A0' }} width={62} />
                         <YAxis yAxisId="returnRate" orientation="right" axisLine={false} tickLine={false} tickFormatter={(value) => `${Number(value).toFixed(0)}%`} tick={{ fontSize: 10, fill: pensionReturnColor }} width={48} />
                         {pensionXTicks.map((tick) => <ReferenceLine key={`pension-x-${tick}`} x={tick} yAxisId="amount" stroke="#D5DCE2" strokeDasharray="4 7" strokeOpacity={0.55} />)}
                         {pensionYTicks.map((tick) => <ReferenceLine key={`pension-y-${tick}`} y={tick} yAxisId="amount" stroke="#D5DCE2" strokeDasharray="4 7" strokeOpacity={0.55} />)}
                         <Tooltip cursor={{ stroke: '#A3ADB8', strokeDasharray: '3 5' }} content={<PensionTooltip />} />
-                        <Line yAxisId="amount" type="monotone" dataKey="principal" stroke={incomeColor} strokeWidth={2.5} name="납입금" dot={{ r: 2 }} activeDot={{ r: 6 }} />
-                        <Area yAxisId="amount" type="monotone" dataKey="total" fill="url(#pension-wash)" stroke={netWorthColor} strokeWidth={3} name="총액" dot={{ r: 2, fill: netWorthColor }} activeDot={{ r: 6, stroke: 'var(--panel)', strokeWidth: 3, fill: netWorthColor }} />
-                        <Line yAxisId="returnRate" type="monotone" dataKey="returnRate" stroke={pensionReturnColor} strokeWidth={2.25} name="수익률" dot={triangleChartDot} activeDot={activeTriangleChartDot} />
+                        <Line yAxisId="amount" type="linear" dataKey="principal" stroke={incomeColor} strokeWidth={2} name="납입금" dot={false} activeDot={{ r: 6 }} />
+                        <Area yAxisId="amount" type="linear" dataKey="total" fill="url(#pension-wash)" stroke={netWorthColor} strokeWidth={2.5} name="총액" dot={lastPointDot(netWorthColor, pensionRows.length)} activeDot={{ r: 6, stroke: 'var(--panel)', strokeWidth: 3, fill: netWorthColor }} />
+                        <Line yAxisId="returnRate" type="linear" dataKey="returnRate" stroke={pensionReturnColor} strokeWidth={1.75} name="수익률" dot={false} activeDot={activeTriangleChartDot} />
                       </ComposedChart>
                     </ResponsiveContainer>
                   </div>
@@ -955,9 +934,9 @@ export default function App() {
                           <YAxis axisLine={false} tickLine={false} tickFormatter={(value) => `${Number(value).toFixed(0)}%`} tick={{ fontSize: 10, fill: '#8A94A0' }} width={48} />
                           <ReferenceLine y={0} stroke="#A3ADB8" strokeOpacity={0.7} />
                           <Tooltip content={<PensionComparisonTooltip pensionLabel={pensionChartMode === 'savings' ? '연금저축 TWR' : '퇴직연금 TWR'} enabledBenchmarks={pensionBenchmarks} />} />
-                          <Line type="monotone" dataKey="pensionReturn" stroke={pensionReturnColor} strokeWidth={2.5} name="연금 TWR" dot={{ r: 2.5, fill: pensionReturnColor }} activeDot={{ r: 6 }} />
+                          <Line type="linear" dataKey="pensionReturn" stroke={pensionReturnColor} strokeWidth={2.5} name="연금 TWR" dot={lastPointDot(pensionReturnColor, pensionComparison.length)} activeDot={{ r: 6 }} />
                           {(Object.keys(marketBenchmarkLabels) as MarketBenchmarkKey[]).map((key) => pensionBenchmarks[key] && (
-                            <Line key={key} type="monotone" dataKey={`${key}Return`} stroke={benchmarkColors[key]} strokeWidth={1.5} strokeDasharray="6 4" name={marketBenchmarkLabels[key]} dot={{ r: 1.25, fill: benchmarkColors[key], strokeWidth: 0 }} activeDot={{ r: 4, fill: benchmarkColors[key], strokeWidth: 0 }} />
+                            <Line key={key} type="linear" dataKey={`${key}Return`} stroke={benchmarkColors[key]} strokeWidth={1.5} strokeDasharray="6 4" name={marketBenchmarkLabels[key]} dot={false} activeDot={{ r: 4, fill: benchmarkColors[key], strokeWidth: 0 }} />
                           ))}
                         </LineChart>
                       </ResponsiveContainer>
@@ -1164,36 +1143,47 @@ export default function App() {
                     월 순수익 {formatMoney((categoryExpense.data?.summary.income ?? 0) - (categoryExpense.data?.summary.expense ?? 0))}
                   </span>
                 </div>
-                <div className="grid gap-5 lg:grid-cols-2">
-                  <div className="h-80">
-                    <ResponsiveContainer>
-                      <PieChart>
-                        <LoosePie
-                          data={categoryPieRows}
-                          dataKey="value"
-                          nameKey="name"
-                          outerRadius={116}
-                          isAnimationActive={false}
-                          activeIndex={categoryPieActiveIndex}
-                          activeShape={ActivePieSector}
-                          label={categoryLabel}
-                          labelLine={false}
-                          onMouseEnter={(_: unknown, index: number) => setCategoryPieActiveIndex(index)}
-                          onMouseLeave={() => setCategoryPieActiveIndex(undefined)}
-                          onClick={(data: { name?: string }) => setSelectedCategory(String(data.name ?? ''))}
-                        >
-                          {categoryPieRows.map((row) => (
-                            <Cell key={row.name} fill={row.color} className="cursor-pointer" />
-                          ))}
-                        </LoosePie>
-                        <Tooltip content={<CategoryTooltip />} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
+                <div className="stats-category-grid">
+                  {(() => {
+                    // 도넛 가운데: 마우스를 올린 분류(없으면 합계)
+                    const total = categoryPieRows.reduce((sum, row) => sum + Math.max(0, Number(row.value) || 0), 0);
+                    const hovered = categoryPieActiveIndex != null ? categoryPieRows[categoryPieActiveIndex] : undefined;
+                    return (
+                      <div className="donut-wrap">
+                        <ResponsiveContainer>
+                          <PieChart>
+                            <LoosePie
+                              data={categoryPieRows}
+                              dataKey="value"
+                              nameKey="name"
+                              innerRadius="64%"
+                              outerRadius="92%"
+                              paddingAngle={categoryPieRows.length > 1 ? 1.2 : 0}
+                              stroke="none"
+                              isAnimationActive={false}
+                              onMouseEnter={(_: unknown, index: number) => setCategoryPieActiveIndex(index)}
+                              onMouseLeave={() => setCategoryPieActiveIndex(undefined)}
+                              onClick={(data: { name?: string }) => setSelectedCategory(String(data.name ?? ''))}
+                            >
+                              {categoryPieRows.map((row, index) => (
+                                <Cell key={row.name} fill={row.color} className="cursor-pointer" fillOpacity={categoryPieActiveIndex == null || categoryPieActiveIndex === index ? 1 : 0.35} />
+                              ))}
+                            </LoosePie>
+                          </PieChart>
+                        </ResponsiveContainer>
+                        <div className="donut-center">
+                          <span>{hovered ? hovered.name : categoryMode === 'expense' ? '총 지출' : '총 수입'}</span>
+                          <strong>{formatCompactMoney(hovered ? Number(hovered.value) : total)}</strong>
+                          {hovered && total > 0 && <small>{((Number(hovered.value) / total) * 100).toFixed(1)}%</small>}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <CategoryBreakdown
                     rows={categoryExpense.data?.rows ?? []}
                     colors={pieColors}
                     limit={12}
+                    showStack={false}
                     selected={selectedCategory}
                     onSelect={(name) => setSelectedCategory(selectedCategory === name ? '' : name)}
                     showSigned={categoryMode === 'income'}
@@ -1654,24 +1644,6 @@ function AssetProjection({
   );
 }
 
-function CategoryTooltip({
-  active,
-  payload
-}: {
-  active?: boolean;
-  payload?: Array<{ name?: string; value?: number | string; payload?: { name?: string } }>;
-}) {
-  if (!active || !payload?.length) return null;
-  const item = payload[0];
-  const name = item.payload?.name ?? item.name ?? '';
-  return (
-    <div className="rounded border-2 border-accent bg-white px-3 py-2 text-sm shadow-[0_2px_8px_rgba(24,24,27,0.24)] dark:bg-zinc-950">
-      <div className="text-zinc-500 dark:text-zinc-400">{name}</div>
-      <div className="mt-1 text-base font-semibold text-zinc-700 dark:text-zinc-100">{formatMoney(Number(item.value ?? 0))}</div>
-    </div>
-  );
-}
-
 function NetWorthTooltip({
   active,
   payload,
@@ -1692,25 +1664,14 @@ function NetWorthTooltip({
   const deltaLabel = mode === 'monthly' ? '전월 대비' : '전년 대비';
 
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-950">
-      <div className="mb-1 font-semibold text-zinc-700 dark:text-zinc-200">
-        {typeof label === 'number' ? dayjs(label).format(mode === 'monthly' ? 'YYYY-MM' : 'YYYY') : label}
-      </div>
-      <div className="flex items-center justify-between gap-4">
-        <span className="text-zinc-500 dark:text-zinc-400">순자산</span>
-        <span className="font-semibold">{formatMoney(netWorth)}</span>
-      </div>
-      <div className="mt-1 flex items-center justify-between gap-4">
-        <span className="text-zinc-500 dark:text-zinc-400">{deltaLabel}</span>
-        <span className={`font-semibold ${hasDelta && delta < 0 ? 'text-expense' : 'text-gain'}`}>
-          {hasDelta ? `${delta > 0 ? '+' : ''}${formatMoney(delta)}` : '-'}
-        </span>
-      </div>
-      <div className="mt-1 flex items-center justify-between gap-4">
-        <span className="text-zinc-500 dark:text-zinc-400">부채율</span>
-        <span className="font-semibold text-warn">{debtRatio.toFixed(1)}%</span>
-      </div>
-    </div>
+    <ChartTip
+      title={typeof label === 'number' ? dayjs(label).format(mode === 'monthly' ? 'YYYY년 M월' : 'YYYY년') : label}
+      rows={[
+        { label: '순자산', value: formatMoney(netWorth), color: netWorthColor },
+        { label: deltaLabel, value: hasDelta ? `${delta > 0 ? '+' : ''}${formatMoney(delta)}` : '-', valueClass: hasDelta && delta < 0 ? 'text-expense' : 'text-gain' },
+        { label: '부채율', value: `${debtRatio.toFixed(1)}%`, color: debtRatioColor, dashed: true, divider: true }
+      ]}
+    />
   );
 }
 
@@ -1729,13 +1690,15 @@ function PensionTooltip({
   const principal = Number(row?.principal ?? 0);
   const returnRate = principal ? (profit / principal) * 100 : null;
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-950">
-      <div className="mb-1 font-semibold text-zinc-700 dark:text-zinc-200">{typeof label === 'number' ? dayjs(label).format('YYYY-MM') : label}</div>
-      <div className="flex items-center justify-between gap-5"><span className="text-zinc-500">납입금</span><strong className="text-income">{formatMoney(Number(row?.principal ?? 0))}</strong></div>
-      <div className="mt-1 flex items-center justify-between gap-5"><span className="text-zinc-500">수익</span><strong className={profit < 0 ? 'text-expense' : 'text-gain'}>{formatMoney(profit)}</strong></div>
-      <div className="mt-1 flex items-center justify-between gap-5"><span className="text-zinc-500">수익률</span><strong className="text-expense">{returnRate == null ? '-' : `${returnRate.toFixed(2)}%`}</strong></div>
-      <div className="mt-1 flex items-center justify-between gap-5 border-t border-zinc-100 pt-1 dark:border-zinc-800"><span className="text-zinc-500">총액</span><strong>{formatMoney(Number(row?.total ?? 0))}</strong></div>
-    </div>
+    <ChartTip
+      title={typeof label === 'number' ? dayjs(label).format('YYYY년 M월') : label}
+      rows={[
+        { label: '납입금', value: formatMoney(principal), color: incomeColor },
+        { label: '수익', value: formatMoney(profit), valueClass: profit < 0 ? 'text-expense' : 'text-gain' },
+        { label: '수익률', value: returnRate == null ? '-' : `${returnRate.toFixed(2)}%`, color: pensionReturnColor },
+        { label: '총액', value: formatMoney(Number(row?.total ?? 0)), color: netWorthColor, divider: true }
+      ]}
+    />
   );
 }
 
@@ -1753,16 +1716,20 @@ function PensionComparisonTooltip({
   if (!active || !payload?.length) return null;
   const row = payload[0]?.payload;
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-950">
-      <div className="mb-1 font-semibold text-zinc-700 dark:text-zinc-200">{row?.month}</div>
-      <div className="flex items-center justify-between gap-5"><span className="text-zinc-500">{pensionLabel}</span><strong style={{ color: pensionReturnColor }}>{Number(row?.pensionReturn ?? 0).toFixed(2)}%</strong></div>
-      {(Object.keys(marketBenchmarkLabels) as MarketBenchmarkKey[]).map((key) => enabledBenchmarks[key] && (
-        <div key={key} className="mt-1 flex items-center justify-between gap-5">
-          <span className="text-zinc-500">{marketBenchmarkLabels[key]} <span className="text-[10px] text-zinc-400">{row?.[`${key}Date`]}</span></span>
-          <strong style={{ color: benchmarkColors[key] }}>{Number(row?.[`${key}Return`] ?? 0).toFixed(2)}%</strong>
-        </div>
-      ))}
-    </div>
+    <ChartTip
+      title={row?.month}
+      rows={[
+        { label: pensionLabel, value: `${Number(row?.pensionReturn ?? 0).toFixed(2)}%`, color: pensionReturnColor },
+        ...(Object.keys(marketBenchmarkLabels) as MarketBenchmarkKey[])
+          .filter((key) => enabledBenchmarks[key])
+          .map((key) => ({
+            label: <>{marketBenchmarkLabels[key]} <small className="chart-tip-sub">{row?.[`${key}Date`]}</small></>,
+            value: `${Number(row?.[`${key}Return`] ?? 0).toFixed(2)}%`,
+            color: benchmarkColors[key],
+            dashed: true
+          }))
+      ]}
+    />
   );
 }
 

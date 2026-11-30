@@ -511,6 +511,25 @@ button, label, select { -webkit-tap-highlight-color: transparent; }
 /* 다크 모드에서 차트 격자선을 토큰 색으로 */
 .dark .recharts-cartesian-grid line, .dark .recharts-reference-line line { stroke: rgb(var(--c-line-strong)) !important; }
 
+/* 공용 차트 툴팁 (v0.13.2) */
+.chart-tip { min-width: 150px; padding: 10px 12px; border: 1px solid rgb(var(--c-line)); border-radius: 10px; background: rgb(var(--c-surface)); color: rgb(var(--c-ink)); box-shadow: 0 10px 28px rgb(25 31 40 / .14); font-size: 12px; }
+.chart-tip-title { margin-bottom: 6px; font-size: 12px; font-weight: 700; color: rgb(var(--c-ink)); }
+.chart-tip-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 2px 0; }
+.chart-tip-row.has-divider { margin-top: 4px; padding-top: 6px; border-top: 1px solid rgb(var(--c-line)); }
+.chart-tip-label { display: inline-flex; align-items: center; gap: 6px; color: rgb(var(--c-muted)); }
+.chart-tip-label i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.chart-tip-label i.is-dashed { width: 10px; height: 0; border-radius: 0; border-top: 2px dashed; }
+.chart-tip-row strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+.chart-tip-sub { font-size: 10px; color: rgb(var(--c-muted) / .8); }
+.chart-tip-note { margin-top: 6px; font-size: 11px; color: rgb(var(--c-muted)); }
+.recharts-cartesian-axis-tick-value { fill: rgb(var(--c-muted)); }
+.stats-category-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 28px; align-items: start; }
+.donut-wrap { position: relative; height: 240px; }
+.donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; pointer-events: none; text-align: center; }
+.donut-center span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; color: rgb(var(--c-muted)); }
+.donut-center strong { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
+.donut-center small { font-size: 12px; font-weight: 700; color: rgb(var(--c-accent)); }
+
 /* ---------- v0.13 Mint components ---------- */
 .title-icon { display: inline-grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; border-radius: 8px; font-style: normal; }
 .tone-accent { --tone: var(--c-accent); --tone-soft: var(--c-accent-soft); }
@@ -555,6 +574,8 @@ button.cat-row:hover { background: rgb(var(--c-raised)); }
 }
 @media (max-width: 1023px) {
   .stats-pair { grid-template-columns: minmax(0, 1fr); }
+  .stats-category-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .donut-wrap { height: 210px; }
   .cal-layout { grid-template-columns: minmax(0, 1fr); }
   .cal-detail { position: static; }
   .tx-layout { grid-template-columns: minmax(0, 1fr); }

@@ -112,3 +112,13 @@ Pre-release state: v0.13.0 (`1317096`), saved as branch `backup/v0.13.0`.
 - 거래내역 filter panel splits the list into 지출 분류 / 수입 분류 / 자산 (이체 계좌) / 기타 이체. A category whose name matches an account is shown under 자산, ordered like the 자산 tab (kind order, then sortOrder) with the kind label (저축, 부동산 …). Display only; the filter still sends the same `category` value.
 - Mint icons moved from `public/icons/mint/` to `public/icons/teal/` and `favicon.ico?v=8` so browsers that cached the old icon fetch it again.
 Rollback: `git revert <v0.13.1 commit>` and push.
+
+# v0.13.2 chart polish
+
+Pre-release state: v0.13.1 (`10f993d`), saved as branch `backup/v0.13.1`.
+- One tooltip style for every chart (`src/components/ChartTip.tsx`); the default recharts tooltip is no longer used.
+- Net worth, pension and benchmark lines are straight segments without per-month dots (only the latest point is marked); cumulative spending is a step line.
+- Axis labels use `formatAxisMoney` (e.g. 5.25억, 1,000만) and follow the theme colour in dark mode. When the Y grid interval from settings yields fewer than 4 ticks, midpoints are added (`densifyTicks`); the setting itself is unchanged.
+- 통계 tab category pie is a donut with the total (or hovered category) in the centre; the list next to it drops its stacked bar.
+- No calculation or storage code changed (`src/api/client.ts` version string only).
+Rollback: `git revert <v0.13.2 commit>` and push.

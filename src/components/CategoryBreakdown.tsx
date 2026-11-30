@@ -5,6 +5,8 @@ interface CategoryBreakdownProps {
   rows: Array<{ name: string; value: number; signedValue?: number }>;
   /** true면 금액을 signedValue(환불 등 음수 포함)로 표시 */
   showSigned?: boolean;
+  /** 맨 위 가로 누적 막대 표시 (도넛과 함께 쓸 때는 끔) */
+  showStack?: boolean;
   colors: string[];
   /** 목록에 보여줄 최대 행 수 (나머지는 '그 외'로 묶음) */
   limit?: number;
@@ -14,7 +16,7 @@ interface CategoryBreakdownProps {
 }
 
 /** 가로 누적 막대 + 아이콘 목록으로 카테고리 비중을 보여주는 표시 전용 컴포넌트 */
-export function CategoryBreakdown({ rows, colors, limit = 8, selected, onSelect, showSigned = false, emptyText = '표시할 지출이 없습니다.' }: CategoryBreakdownProps) {
+export function CategoryBreakdown({ rows, colors, limit = 8, selected, onSelect, showSigned = false, showStack = true, emptyText = '표시할 지출이 없습니다.' }: CategoryBreakdownProps) {
   const positive = rows.filter((row) => Number(row.value) > 0);
   const total = positive.reduce((sum, row) => sum + Number(row.value || 0), 0);
   if (!positive.length || !total) return <div className="empty-note">{emptyText}</div>;
@@ -27,11 +29,11 @@ export function CategoryBreakdown({ rows, colors, limit = 8, selected, onSelect,
 
   return (
     <div className="cat-breakdown">
-      <div className="cat-stack" role="img" aria-label="카테고리 비중 막대">
+      {showStack && <div className="cat-stack" role="img" aria-label="카테고리 비중 막대">
         {colored.map((row) => (
           <span key={row.name} style={{ width: `${(row.value / total) * 100}%`, backgroundColor: row.color }} title={`${row.name} ${((row.value / total) * 100).toFixed(1)}%`} />
         ))}
-      </div>
+      </div>}
       <ul className="cat-rows">
         {visible.map((row) => {
           const percent = (row.value / total) * 100;

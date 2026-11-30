@@ -1,3 +1,4 @@
+import { ChartTip } from './ChartTip';
 import { useLayoutEffect, useRef } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { AnnualCategoryData } from '../types/domain';
@@ -47,7 +48,7 @@ export function AnnualCategoryPanel({ data, type, loading, onSelect, onTypeChang
         <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="3 6" />
         <XAxis type="category" dataKey="name" interval={0} angle={rows.length > 6 ? -35 : 0} textAnchor={rows.length > 6 ? 'end' : 'middle'} height={rows.length > 6 ? 65 : 35} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#8A94A0' }} tickFormatter={value => String(value).length > 7 ? `${String(value).slice(0, 6)}…` : String(value)} />
         <YAxis type="number" width={42} tickFormatter={value => `${Number(value).toFixed(0)}%`} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#8A94A0' }} />
-        <Tooltip cursor={{ fill: 'rgb(128 128 128 / .07)' }} content={({ active, payload }) => { const row = payload?.[0]?.payload as AnnualCategoryData['rows'][number] | undefined; return active && row ? <div className="category-year-tooltip"><strong>{row.name}</strong><p>{formatMoney(row.total)}</p><span>{row.percent.toFixed(1)}%</span></div> : null; }} />
+        <Tooltip cursor={{ fill: 'rgb(128 128 128 / .07)' }} content={({ active, payload }) => { const row = payload?.[0]?.payload as AnnualCategoryData['rows'][number] | undefined; return active && row ? <ChartTip title={row.name} rows={[{ label: '금액', value: formatMoney(row.total) }, { label: '비중', value: `${row.percent.toFixed(1)}%` }]} /> : null; }} />
         <Bar dataKey="percent" isAnimationActive={false} maxBarSize={42} radius={[4, 4, 0, 0]} label={<BarPercent />} onClick={entry => onSelect(String(entry.name))} className="cursor-pointer">{rows.map((row, index) => <Cell key={row.name} fill={colors[index % colors.length]} />)}</Bar>
       </BarChart></ResponsiveContainer></div> : <p className="py-10 text-center text-sm text-zinc-400">{loading ? '불러오는 중...' : '해당 연도의 거래가 없습니다.'}</p>}
     </section>

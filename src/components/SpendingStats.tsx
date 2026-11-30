@@ -5,6 +5,7 @@ import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContaine
 import type { Transaction } from '../types/domain';
 import { formatMoney } from '../utils/format';
 import { TitleIcon } from './TitleIcon';
+import { SeriesTooltip } from './ChartTip';
 
 // 통계 탭: 선택한 달의 지출 흐름(일별·누적), 요일 패턴, 지출 히트맵을 보여주는 표시 전용 컴포넌트.
 // 금액 합산 방식은 카테고리 집계와 같이 지출 거래의 -amount 를 더합니다.
@@ -162,16 +163,16 @@ export function SpendingStats({ period, rows, prevRows, loading }: SpendingStats
                   <CartesianGrid stroke="#E8ECEF" vertical={false} />
                   <XAxis dataKey="day" axisLine={false} tickLine={false} interval={4} tickFormatter={(value) => `${value}일`} tick={{ fontSize: 11, fill: '#8A94A0' }} />
                   <YAxis axisLine={false} tickLine={false} width={52} tickFormatter={(value) => shortWon(Number(value))} tick={{ fontSize: 11, fill: '#8A94A0' }} />
-                  <Tooltip formatter={(value, name) => [formatMoney(Number(value)), name === 'current' ? monthLabel : prevLabel]} labelFormatter={(label) => `${label}일까지`} />
-                  <Line type="monotone" dataKey="previous" stroke={prevColor} strokeWidth={2} strokeDasharray="5 5" dot={false} isAnimationActive={false} connectNulls={false} />
-                  <Line type="monotone" dataKey="current" stroke={thisColor} strokeWidth={3} dot={false} activeDot={{ r: 5 }} isAnimationActive={false} connectNulls={false} />
+                  <Tooltip cursor={{ stroke: '#A3ADB8', strokeDasharray: '3 5' }} content={<SeriesTooltip names={{ current: monthLabel, previous: prevLabel }} dashedKeys={['previous']} formatLabel={(label) => `${label}일까지 누적`} />} />
+                  <Line type="stepAfter" dataKey="previous" stroke={prevColor} strokeWidth={2} strokeDasharray="5 5" dot={false} isAnimationActive={false} connectNulls={false} />
+                  <Line type="stepAfter" dataKey="current" stroke={thisColor} strokeWidth={3} dot={false} activeDot={{ r: 5 }} isAnimationActive={false} connectNulls={false} />
                 </LineChart>
               ) : (
                 <BarChart data={view.chart} margin={{ top: 8, right: 12, left: 0, bottom: 0 }} barGap={1}>
                   <CartesianGrid stroke="#E8ECEF" vertical={false} />
                   <XAxis dataKey="day" axisLine={false} tickLine={false} interval={4} tickFormatter={(value) => `${value}일`} tick={{ fontSize: 11, fill: '#8A94A0' }} />
                   <YAxis axisLine={false} tickLine={false} width={52} tickFormatter={(value) => shortWon(Number(value))} tick={{ fontSize: 11, fill: '#8A94A0' }} />
-                  <Tooltip formatter={(value, name) => [formatMoney(Number(value)), name === 'current' ? monthLabel : prevLabel]} labelFormatter={(label) => `${label}일`} />
+                  <Tooltip cursor={{ fill: 'rgb(128 128 128 / .07)' }} content={<SeriesTooltip names={{ current: monthLabel, previous: prevLabel }} formatLabel={(label) => `${label}일`} />} />
                   <Bar dataKey="previous" fill={prevColor} fillOpacity={0.45} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                   <Bar dataKey="current" fill={thisColor} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
@@ -214,7 +215,7 @@ export function SpendingStats({ period, rows, prevRows, loading }: SpendingStats
                 <CartesianGrid stroke="#E8ECEF" vertical={false} />
                 <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#8A94A0' }} />
                 <YAxis axisLine={false} tickLine={false} width={48} tickFormatter={(value) => shortWon(Number(value))} tick={{ fontSize: 11, fill: '#8A94A0' }} />
-                <Tooltip formatter={(value) => [formatMoney(Math.round(Number(value))), '하루 평균']} labelFormatter={(label) => `${label}요일`} />
+                <Tooltip cursor={{ fill: 'rgb(128 128 128 / .07)' }} content={<SeriesTooltip names={{ value: '하루 평균' }} formatValue={(value) => formatMoney(Math.round(value))} formatLabel={(label) => `${label}요일`} />} />
                 <Bar dataKey="value" radius={[6, 6, 0, 0]} isAnimationActive={false}>
                   {view.order.map((item) => <Cell key={item.label} fill={item.weekend ? '#F0A23B' : thisColor} />)}
                 </Bar>
