@@ -64,7 +64,7 @@ const benchmarkColors: Record<MarketBenchmarkKey, string> = {
   nasdaq100: '#8B6FD6',
   sp500: '#F0A23B'
 };
-const appVersion = 'v0.13.5';
+const appVersion = 'v0.14.0';
 const LoosePie = Pie as unknown as ComponentType<any>;
 const assetKindLabels: Record<AssetKind, string> = {
   savings: '저축',
@@ -758,11 +758,26 @@ export default function App() {
                   </table>
                 </div>
               </section>
-              <div className="monthly-summary grid gap-4 md:grid-cols-3">
-                <StatCard label={`최근 월 수입 (${shortPeriod(dashboard.data?.summary.latestPeriod)})`} value={formatMoney(dashboard.data?.summary.monthIncome ?? 0)} tone="blue" />
-                <StatCard label={`최근 월 지출 (${shortPeriod(dashboard.data?.summary.latestPeriod)})`} value={formatMoney(dashboard.data?.summary.monthExpense ?? 0)} tone="red" />
-                <StatCard label={`최근 월 순수익 (${shortPeriod(dashboard.data?.summary.latestPeriod)})`} value={formatMoney(dashboard.data?.summary.monthNet ?? 0)} tone="green" />
-              </div>
+              {(() => {
+                // 최근 월 카드: 전월 대비 배지 + 최근 12개월 막대 (표시 전용, monthlyCashflow 값만 읽음)
+                const months = dashboard.data?.monthlyCashflow ?? [];
+                const latest = months[0];
+                const previous = months[1];
+                const change = (current?: number, before?: number) => (current == null || before == null || !before ? null : ((current - before) / Math.abs(before)) * 100);
+                const text = (value: number | null) => (value == null ? '' : `${value > 0 ? '+' : ''}${value.toFixed(1)}%`);
+                const series = (key: 'income' | 'expense' | 'net') => [...months].reverse().filter((row) => row.hasData).map((row) => row[key]);
+                const incomeChange = change(latest?.income, previous?.income);
+                const expenseChange = change(latest?.expense, previous?.expense);
+                const netChange = change(latest?.net, previous?.net);
+                const period = shortPeriod(dashboard.data?.summary.latestPeriod);
+                return (
+                  <div className="monthly-summary grid gap-4 md:grid-cols-3">
+                    <StatCard label={`최근 월 수입 (${period})`} value={formatMoney(dashboard.data?.summary.monthIncome ?? 0)} tone="blue" delta={{ value: incomeChange, text: text(incomeChange), tone: incomeChange == null ? 'neutral' : incomeChange >= 0 ? 'good' : 'bad', hint: '전월 대비' }} bars={series('income')} />
+                    <StatCard label={`최근 월 지출 (${period})`} value={formatMoney(dashboard.data?.summary.monthExpense ?? 0)} tone="red" delta={{ value: expenseChange, text: text(expenseChange), tone: expenseChange == null ? 'neutral' : expenseChange <= 0 ? 'good' : 'bad', hint: '전월 대비' }} bars={series('expense')} />
+                    <StatCard label={`최근 월 순수익 (${period})`} value={formatMoney(dashboard.data?.summary.monthNet ?? 0)} tone="green" delta={{ value: netChange, text: text(netChange), tone: netChange == null ? 'neutral' : netChange >= 0 ? 'good' : 'bad', hint: '전월 대비' }} bars={series('net')} />
+                  </div>
+                );
+              })()}
 
               <div className="spending-charts grid gap-5 xl:grid-cols-2">
                 <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">

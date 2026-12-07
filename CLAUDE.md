@@ -6,7 +6,7 @@
 
 ## 프로젝트 한 줄 요약
 편한가계부(Android) 백업 Excel(.xlsx)을 업로드해 브라우저에서 거래·자산·연금·순자산을 분석하는 개인 가계부 웹앱.
-배포: GitHub Pages (`https://github.com/hopeon0522/easy-moneybook-web`), 현재 버전 **v0.13.5**. 이전 상태 백업: 브랜치 `backup/v0.13.4`, `backup/v0.13.3`, `backup/v0.13.2`, `backup/v0.13.1`, `backup/v0.13.0`, `backup/v0.12.0`, `backup/v0.11.5`, `backup/v0.11.4`, `backup/v0.11.3`, `backup/v0.11.2`, `backup/v0.11.1`, `backup/v0.11.0`, `backup/v0.10.0`, 태그 `backup/v0.9.7-pre-claude`.
+배포: GitHub Pages (`https://github.com/hopeon0522/easy-moneybook-web`), 현재 버전 **v0.14.0**. 이전 상태 백업: 브랜치 `backup/v0.13.5`, `backup/v0.13.4`, `backup/v0.13.3`, `backup/v0.13.2`, `backup/v0.13.1`, `backup/v0.13.0`, `backup/v0.12.0`, `backup/v0.11.5`, `backup/v0.11.4`, `backup/v0.11.3`, `backup/v0.11.2`, `backup/v0.11.1`, `backup/v0.11.0`, `backup/v0.10.0`, 태그 `backup/v0.9.7-pre-claude`.
 
 ## 아키텍처 (중요)
 - **실제 운영 경로는 100% 프론트엔드**입니다. 개인 데이터는 브라우저 **IndexedDB**(`easy-moneybook-local` DB / `state` 스토어 / `primary` 키)에만 저장됩니다. (커밋 `7c32470 Store personal data locally in browser`)
@@ -107,6 +107,11 @@ Node 22 + pnpm 11을 사용합니다.
 - 거래내역: 왼쪽 필터 패널(검색·기간·구분·정렬·계좌·분류). 분류 목록은 지출 분류 / 수입 분류 / 자산(이체 계좌, 이름이 자산과 같은 분류를 자산 탭 순서로, 자산 분류 배지 표시) / 기타 이체로 나뉨(v0.13.1). 구분은 `api.transactions`의 `type` 파라미터. 모바일은 '필터' 버튼으로 접힘.
 - 캘린더: 날짜를 누르면 오른쪽(모바일은 아래) 상세 패널. 선택 없으면 오늘 → 거래 있는 마지막 날.
 - 통계(구 카테고리): 월간 보기에 KPI·지출 흐름(누적/일별, 전월 점선)·지출 히트맵(하루 평균 대비 0/0.5/1/1.5배)·요일 패턴, 그 아래 카테고리별 분석. 연간 보기는 기존 `AnnualCategoryPanel`.
+
+## KPI 카드 (v0.14.0~, Tremor 스타일)
+- 사용자가 GitHub 대시보드 스킨 중 Tremor 느낌을 골랐습니다. 카드 = 라벨 + 변화 배지(오른쪽 위) + 큰 숫자 + 설명 + 작은 추이(스파크라인/미니 막대/진행 막대).
+- 부품은 `src/components/KpiParts.tsx`(`DeltaBadge`, `Sparkline`, `MiniBars`, `ProgressMeter`). 배지 색은 '좋은 방향'이면 초록, 나쁘면 빨강(지출·부채는 줄면 초록), 화살표는 값의 방향.
+- 대시보드 KPI 4개: 저축률(전월 대비 %p + 12개월 선), 월평균 지출(이번 달 vs 평균 % + 12개월 막대), 비상자금(권장 6개월 대비 진행 막대), 부채비율(12개월 전 대비 %p + 선). 최근 월 수입·지출·순수익 카드: 전월 대비 % + 12개월 막대. 모두 `monthlyCashflow`·`debtRatioLine`을 읽기만 하는 표시용 계산(`WealthOverview.tsx`의 `kpiTrends`, App의 monthly-summary).
 
 ## 차트 규칙 (v0.13.2~)
 - 툴팁은 모두 `src/components/ChartTip.tsx`(`ChartTip`, 여러 시리즈는 `SeriesTooltip`)로 같은 모양을 씁니다. 새 차트도 recharts 기본 툴팁 대신 이것을 쓰세요.

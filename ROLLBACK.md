@@ -144,3 +144,11 @@ Pre-release state: v0.13.4 (`470226e`), saved as branch `backup/v0.13.4`.
 - Pension chart: total in mint with fill, contributions as a grey dashed baseline, return rate in a faint orange on the right axis (was blue / teal / purple, hard to tell apart). Header shows a small legend.
 - Index comparison: pension TWR in mint; S&P500 changed from sky blue to orange so it no longer looks like the pension line. Colour constants only.
 Rollback: `git revert <v0.13.5 commit>` and push.
+
+# v0.14.0 Tremor-style KPI cards
+
+Pre-release state: v0.13.5 (`40811b3`), saved as branch `backup/v0.13.5`.
+- Dashboard KPI cards get a change badge and a small trend: savings rate (vs last month, 12-month line), average spend (this month vs average, 12-month bars), emergency fund (progress toward 6 months), debt ratio (vs 12 months ago, line).
+- 최근 월 수입/지출/순수익 cards get a month-over-month badge and 12-month mini bars.
+- New `src/components/KpiParts.tsx`; `StatCard` takes optional `delta` and `bars`. Values come from the existing `monthlyCashflow` and `debtRatioLine`; no calculation or storage code changed (`src/api/client.ts` version string only).
+Rollback: `git revert <v0.14.0 commit>` and push, or check out `backup/v0.13.5`.

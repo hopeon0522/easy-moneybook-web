@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { ChartPie, Landmark, PiggyBank, Receipt, ShieldCheck, Wallet } from 'lucide-react';
 import { TitleIcon } from './TitleIcon';
+import { DeltaBadge, MiniBars, ProgressMeter, Sparkline } from './KpiParts';
 import type { DashboardData, Metadata } from '../types/domain';
 import { formatMoney } from '../utils/format';
 import {
@@ -65,6 +66,30 @@ function Donut({ groups }: { groups: Array<{ key: string; share: number; color: 
   );
 }
 
+/** KPI 카드용 최근 12개월 추이 (표시 전용, 기존 대시보드 값만 읽음) */
+function kpiTrends(data?: DashboardData | null) {
+  const months = [...(data?.monthlyCashflow ?? [])].reverse().filter((row) => row.hasData);
+  const savings = months.filter((row) => row.income > 0).map((row) => row.net / row.income);
+  const expenses = months.map((row) => row.expense);
+  const expenseLabels = months.map((row) => row.month);
+  const debt = (data?.debtRatioLine ?? []).slice(-13).map((row) => row.debtRatio);
+  const latestExpense = expenses.length ? expenses[expenses.length - 1] : null;
+  const averageExpense = expenses.length ? expenses.reduce((sum, value) => sum + value, 0) / expenses.length : 0;
+  return {
+    savings,
+    savingsDelta: savings.length >= 2 ? (savings[savings.length - 1] - savings[savings.length - 2]) * 100 : null,
+    expenses,
+    expenseLabels,
+    expenseVsAverage: latestExpense != null && averageExpense ? ((latestExpense - averageExpense) / averageExpense) * 100 : null,
+    debt,
+    debtDelta: debt.length >= 2 ? debt[debt.length - 1] - debt[0] : null,
+    debtSpan: debt.length - 1
+  };
+}
+
+const pointText = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%p`;
+const percentText = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
+
 export function WealthOverview({ data, assets, hideAllocationAmounts = false }: Props) {
   const summary = data?.summary;
   const view = useMemo(() => {
@@ -77,6 +102,7 @@ export function WealthOverview({ data, assets, hideAllocationAmounts = false }: 
       rates,
       liquidity: liquidityMonths(assets, rates.averageExpense),
       debtRatio: latestDebtRatio(data?.debtRatioLine),
+      trend: kpiTrends(data),
       spark: sparklinePath((data?.assetLine ?? []).slice(-24).map((row) => row.netWorth), 260, 64)
     };
   }, [assets, data]);
@@ -154,24 +180,39 @@ export function WealthOverview({ data, assets, hideAllocationAmounts = false }: 
 
       <section className="kpi-grid" aria-label="핵심 지표">
         <div className="kpi">
-          <span className="kpi-label"><i className="kpi-icon tone-gain"><PiggyBank size={15} strokeWidth={2.2} /></i>저축률 · 이번 달</span>
+          <div className="kpi-top">
+            <span className="kpi-label"><i className="kpi-icon tone-gain"><PiggyBank size={15} strokeWidth={2.2} /></i>저축률 · 이번 달</span>
+            <DeltaBadge value={view.trend.savingsDelta} text={view.trend.savingsDelta == null ? '' : pointText(view.trend.savingsDelta)} tone={view.trend.savingsDelta == null ? 'neutral' : view.trend.savingsDelta >= 0 ? 'good' : 'bad'} hint="전월 대비" />
+          </div>
           <strong className={view.rates.latest != null && view.rates.latest < 0 ? 'text-expense' : ''}>{formatPercent(view.rates.latest)}</strong>
           <small>최근 {view.rates.months}개월 평균 {formatPercent(view.rates.trailing)}</small>
+          <Sparkline values={view.trend.savings} color="#22A05A" />
         </div>
         <div className="kpi">
-          <span className="kpi-label"><i className="kpi-icon tone-expense"><Receipt size={15} strokeWidth={2.2} /></i>월평균 지출</span>
+          <div className="kpi-top">
+            <span className="kpi-label"><i className="kpi-icon tone-expense"><Receipt size={15} strokeWidth={2.2} /></i>월평균 지출</span>
+            <DeltaBadge value={view.trend.expenseVsAverage} text={view.trend.expenseVsAverage == null ? '' : percentText(view.trend.expenseVsAverage)} tone={view.trend.expenseVsAverage == null ? 'neutral' : view.trend.expenseVsAverage <= 0 ? 'good' : 'bad'} hint="이번 달 지출이 평균보다 얼마나 많은지" />
+          </div>
           <strong>{formatMoney(view.rates.averageExpense)}</strong>
-          <small>최근 {view.rates.months}개월 기준</small>
+          <small>최근 {view.rates.months}개월 · 배지는 이번 달 vs 평균</small>
+          <MiniBars values={view.trend.expenses} labels={view.trend.expenseLabels} color="#E05656" />
         </div>
         <div className="kpi">
-          <span className="kpi-label"><i className="kpi-icon tone-accent"><ShieldCheck size={15} strokeWidth={2.2} /></i>비상자금 커버리지</span>
+          <div className="kpi-top">
+            <span className="kpi-label"><i className="kpi-icon tone-accent"><ShieldCheck size={15} strokeWidth={2.2} /></i>비상자금 커버리지</span>
+          </div>
           <strong>{view.liquidity.months == null ? '—' : `${view.liquidity.months.toFixed(1)}개월`}</strong>
           <small>현금·예금 {formatMoney(view.liquidity.cash)} ÷ 월평균 지출</small>
+          <ProgressMeter value={view.liquidity.months} target={6} color="#1F9697" label="권장 6개월 대비" />
         </div>
         <div className="kpi">
-          <span className="kpi-label"><i className="kpi-icon tone-warn"><Landmark size={15} strokeWidth={2.2} /></i>부채비율</span>
+          <div className="kpi-top">
+            <span className="kpi-label"><i className="kpi-icon tone-warn"><Landmark size={15} strokeWidth={2.2} /></i>부채비율</span>
+            <DeltaBadge value={view.trend.debtDelta} text={view.trend.debtDelta == null ? '' : pointText(view.trend.debtDelta)} tone={view.trend.debtDelta == null ? 'neutral' : view.trend.debtDelta <= 0 ? 'good' : 'bad'} hint={`${view.trend.debtSpan}개월 전 대비`} />
+          </div>
           <strong className={view.debtRatio != null && view.debtRatio >= 100 ? 'text-expense' : ''}>{view.debtRatio == null ? '—' : `${view.debtRatio.toFixed(1)}%`}</strong>
-          <small>부채 ÷ 자산 (최근 월)</small>
+          <small>부채 ÷ 자산 · 배지는 {view.trend.debtSpan > 0 ? `${view.trend.debtSpan}개월 전` : '이전'} 대비</small>
+          <Sparkline values={view.trend.debt} color="#F0A23B" />
         </div>
       </section>
 
