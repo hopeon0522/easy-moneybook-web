@@ -64,7 +64,7 @@ const benchmarkColors: Record<MarketBenchmarkKey, string> = {
   nasdaq100: '#8B6FD6',
   sp500: '#F0A23B'
 };
-const appVersion = 'v0.15.0';
+const appVersion = 'v0.15.1';
 const LoosePie = Pie as unknown as ComponentType<any>;
 const assetKindLabels: Record<AssetKind, string> = {
   savings: '저축',
@@ -1892,6 +1892,80 @@ function PensionComparisonTooltip({
   );
 }
 
+type LedgerDraft = Record<string, { a: string; b: string }>;
+
+/** 월별 원장 편집용: 바꾼 줄만 모아 두었다가 한 번에 저장 (v0.15.1) */
+function useLedgerDrafts() {
+  const [drafts, setDrafts] = useState<LedgerDraft>({});
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const dirtyCount = Object.keys(drafts).length;
+  function setDraft(period: string, original: { a: string; b: string }, next: { a: string; b: string }) {
+    setMessage(null);
+    setDrafts((current) => {
+      const copy = { ...current };
+      if (Number(next.a || 0) === Number(original.a || 0) && Number(next.b || 0) === Number(original.b || 0)) delete copy[period];
+      else copy[period] = next;
+      return copy;
+    });
+  }
+  async function saveAll(save: (period: string, draft: { a: string; b: string }) => Promise<unknown>, onSaved: () => Promise<void>) {
+    setSaving(true);
+    setMessage(null);
+    const periods = Object.keys(drafts).sort();
+    let done = 0;
+    try {
+      for (const period of periods) {
+        await save(period, drafts[period]);
+        done += 1;
+      }
+      setDrafts({});
+      await onSaved();
+      setMessage({ tone: 'ok', text: `${done}개 달을 저장했어요` });
+    } catch (error) {
+      setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([period]) => !periods.slice(0, done).includes(period))));
+      if (done) await onSaved();
+      setMessage({ tone: 'error', text: `${done}개 저장 후 멈췄어요: ${error instanceof Error ? error.message : '저장하지 못했어요'}` });
+    } finally {
+      setSaving(false);
+    }
+  }
+  return { drafts, setDraft, dirtyCount, saving, message, setMessage, reset: () => { setDrafts({}); setMessage(null); }, saveAll };
+}
+
+function LedgerSaveBar({ count, saving, message, onReset, onSave }: { count: number; saving: boolean; message: { tone: 'ok' | 'error'; text: string } | null; onReset: () => void; onSave: () => void }) {
+  if (!count && !message) return null;
+  return (
+    <div className={`ledger-savebar ${count ? 'is-dirty' : ''}`} role="status">
+      {count ? <span><b>{count}개 달</b>을 바꿨어요. 저장해야 반영돼요.</span> : <span className={message?.tone === 'error' ? 'text-expense' : 'text-gain'}>{message?.text}</span>}
+      {count > 0 && (
+        <div className="ledger-savebar-actions">
+          {message?.tone === 'error' && <span className="text-expense">{message.text}</span>}
+          <button type="button" className="is-secondary" disabled={saving} onClick={onReset}>되돌리기</button>
+          <button type="button" className="is-primary" disabled={saving} onClick={onSave}>{saving ? '저장 중…' : `변경 ${count}건 저장`}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 금액 입력칸(쉼표 표시) + 바꿨을 때 만/억 미리보기 */
+function LedgerAmountInput({ label, value, original, onChange, negativeTone }: { label: string; value: string; original: string; onChange: (raw: string) => void; negativeTone?: boolean }) {
+  const changed = Number(value || 0) !== Number(original || 0);
+  return (
+    <span className="ledger-amount">
+      <input
+        className={`${changed ? 'is-changed' : ''} ${negativeTone && Number(value) < 0 ? 'text-expense' : ''}`}
+        inputMode="numeric"
+        aria-label={label}
+        value={formatAccountingInput(value)}
+        onChange={(event) => onChange(event.target.value.replace(/[^\d.-]/g, ''))}
+      />
+      {changed && <small>{formatKoreanMoney(Number(value || 0))} · 원래 {formatCompactMoney(Number(original || 0))}</small>}
+    </span>
+  );
+}
+
 function PensionManager({
   savingsData,
   retirementData,
@@ -1915,6 +1989,7 @@ function PensionManager({
 
 function PensionSavingsManager({ data, onSaved }: { data?: PensionSavingsData | null; onSaved: () => Promise<void> }) {
   const [editing, setEditing] = useState(false);
+  const ledger = useLedgerDrafts();
   const totals = [...(data?.rows ?? [])]
     .reverse()
     .reduce(
@@ -1944,23 +2019,51 @@ function PensionSavingsManager({ data, onSaved }: { data?: PensionSavingsData | 
 
       <section className="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div className="ledger-toolbar">
-          <span>{editing ? '값을 바꾼 줄에만 저장 버튼이 나타납니다.' : '월별 납입금·수익 기록'}</span>
-          <button className={`asset-edit-toggle ${editing ? 'is-on' : ''}`} onClick={() => setEditing((value) => !value)}>{editing ? '편집 완료' : '편집'}</button>
+          <span>{editing ? '여러 달을 고친 뒤 아래 저장 버튼을 한 번만 누르면 돼요. 바꾼 칸은 색으로 표시돼요.' : '월별 납입금·수익 기록'}</span>
+          <button
+            className={`asset-edit-toggle ${editing ? 'is-on' : ''}`}
+            onClick={() => {
+              if (editing && ledger.dirtyCount && !window.confirm(`저장하지 않은 ${ledger.dirtyCount}개 달의 변경이 있어요. 버리고 편집을 끝낼까요?`)) return;
+              ledger.reset();
+              setEditing((value) => !value);
+            }}
+          >
+            {editing ? '편집 완료' : '편집'}
+          </button>
         </div>
         <div className="overflow-auto">
-          <table className={`ledger-table w-full text-sm ${editing ? 'min-w-[940px]' : 'min-w-[640px]'}`}>
+          <table className={`ledger-table w-full text-sm ${editing ? 'is-editing min-w-[880px]' : 'min-w-[640px]'}`}>
             <thead className="bg-zinc-50 text-left text-xs font-semibold text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
               <tr><th className="px-3 py-3">년/월</th><th className="px-3 py-3 text-right">월 납입금</th><th className="px-3 py-3 text-right">계좌잔액</th><th className="px-3 py-3 text-right">월 수익(수입)</th><th className="px-3 py-3">계산 기준</th>{editing && <th className="px-3 py-3 text-right">관리</th>}</tr>
             </thead>
             <tbody>
               {(data?.rows ?? []).length ? (
-                (data?.rows ?? []).map((row) => <PensionMonthRow key={row.period} row={row} editing={editing} onSaved={onSaved} />)
+                (data?.rows ?? []).map((row) => (
+                  <PensionMonthRow
+                    key={row.period}
+                    row={row}
+                    editing={editing}
+                    draft={ledger.drafts[row.period]}
+                    onDraft={(next) => ledger.setDraft(row.period, { a: String(row.principal), b: String(row.profit) }, next)}
+                    busy={ledger.saving}
+                    onSaved={onSaved}
+                  />
+                ))
               ) : (
                 <tr><td className="px-3 py-5 text-zinc-500" colSpan={6}>연금저축 월별 데이터가 없습니다.</td></tr>
               )}
             </tbody>
           </table>
         </div>
+        {editing && (
+          <LedgerSaveBar
+            count={ledger.dirtyCount}
+            saving={ledger.saving}
+            message={ledger.message}
+            onReset={ledger.reset}
+            onSave={() => void ledger.saveAll((period, draft) => api.updatePensionMonth({ period, principal: Number(draft.a || 0), profit: Number(draft.b || 0) }), onSaved)}
+          />
+        )}
       </section>
     </div>
   );
@@ -1972,7 +2075,10 @@ function RetirementPensionManager({ data, onSaved }: { data?: PensionSavingsData
   const [contribution, setContribution] = useState('');
   const [accountBalance, setAccountBalance] = useState('');
   const [saving, setSaving] = useState(false);
+  const [addError, setAddError] = useState('');
+  const [addDone, setAddDone] = useState('');
   const [editing, setEditing] = useState(false);
+  const ledger = useLedgerDrafts();
   const totals = (data?.rows ?? []).reduce(
     (result, row) => ({ principal: result.principal + row.principal, profit: result.profit + row.profit }),
     { principal: 0, profit: 0 }
@@ -1995,70 +2101,125 @@ function RetirementPensionManager({ data, onSaved }: { data?: PensionSavingsData
             <div><span className="block text-zinc-500">수익률</span><strong className={`mt-1 block text-sm ${returnRate != null && returnRate < 0 ? 'text-expense' : 'text-gain'}`}>{returnRate == null ? '-' : `${returnRate.toFixed(2)}%`}</strong></div>
           </div>
         </div>
-        <div className="mt-4 grid gap-2 sm:grid-cols-[0.8fr_0.6fr_1.2fr_1.2fr_auto]">
-          <input className="rounded-lg border border-zinc-300 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-950" inputMode="numeric" placeholder="년" value={year} onChange={(event) => setYear(event.target.value.replace(/\D/g, '').slice(0, 4))} />
-          <input className="rounded-lg border border-zinc-300 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-950" inputMode="numeric" placeholder="월" value={month} onChange={(event) => setMonth(event.target.value.replace(/\D/g, '').slice(0, 2))} />
-          <input className="rounded-lg border border-zinc-300 bg-white p-2 text-right tabular-nums dark:border-zinc-700 dark:bg-zinc-950" inputMode="numeric" aria-label="월 납입금" placeholder="월 납입금" value={formatAccountingInput(contribution)} onChange={(event) => setContribution(event.target.value.replace(/[^\d.-]/g, ''))} />
-          <input className="rounded-lg border border-zinc-300 bg-white p-2 text-right tabular-nums dark:border-zinc-700 dark:bg-zinc-950" inputMode="numeric" aria-label="계좌잔액" placeholder="계좌잔액" value={formatAccountingInput(accountBalance)} onChange={(event) => setAccountBalance(event.target.value.replace(/[^\d.-]/g, ''))} />
+        <div className="form-row mt-4">
+          <label className="form-field is-narrow">
+            <span>년</span>
+            <input inputMode="numeric" autoComplete="off" value={year} onChange={(event) => { setYear(event.target.value.replace(/\D/g, '').slice(0, 4)); setAddError(''); }} />
+          </label>
+          <label className="form-field is-narrow">
+            <span>월</span>
+            <input inputMode="numeric" autoComplete="off" value={month} onChange={(event) => { setMonth(event.target.value.replace(/\D/g, '').slice(0, 2)); setAddError(''); }} />
+          </label>
+          <label className="form-field">
+            <span>월 납입금</span>
+            <input className="text-right tabular-nums" inputMode="numeric" autoComplete="off" value={formatAccountingInput(contribution)} onChange={(event) => { setContribution(event.target.value.replace(/[^\d.-]/g, '')); setAddError(''); }} />
+            <small>{contribution ? formatKoreanMoney(Number(contribution || 0)) : '이번 달에 넣은 돈'}</small>
+          </label>
+          <label className="form-field">
+            <span>계좌잔액</span>
+            <input className="text-right tabular-nums" inputMode="numeric" autoComplete="off" value={formatAccountingInput(accountBalance)} onChange={(event) => { setAccountBalance(event.target.value.replace(/[^\d.-]/g, '')); setAddError(''); }} />
+            <small>{accountBalance ? formatKoreanMoney(Number(accountBalance || 0)) : '월말 기준 평가금액'}</small>
+          </label>
           <button
-            className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="form-submit"
             disabled={saving}
             onClick={async () => {
+              const monthNumber = Number(month);
+              if (year.length !== 4 || !monthNumber || monthNumber > 12) {
+                setAddError('년은 4자리, 월은 1~12로 입력해 주세요.');
+                return;
+              }
+              if (!accountBalance) {
+                setAddError('계좌잔액을 입력해 주세요.');
+                return;
+              }
               setSaving(true);
+              setAddError('');
               try {
-                await api.updateRetirementMonth({ period: `${year}-${month.padStart(2, '0')}`, principal: Number(contribution || 0), balance: Number(accountBalance || 0) });
+                const period = `${year}-${month.padStart(2, '0')}`;
+                await api.updateRetirementMonth({ period, principal: Number(contribution || 0), balance: Number(accountBalance || 0) });
                 setYear(dayjs().format('YYYY'));
                 setMonth(dayjs().format('MM'));
                 setContribution('');
                 setAccountBalance('');
+                setAddDone(`${period}을 저장했어요`);
                 await onSaved();
               } catch (error) {
-                window.alert(error instanceof Error ? error.message : '퇴직연금 데이터를 저장하지 못했습니다.');
+                setAddError(error instanceof Error ? error.message : '퇴직연금 데이터를 저장하지 못했어요.');
               } finally {
                 setSaving(false);
               }
             }}
           >
-            추가
+            {saving ? '저장 중…' : '추가'}
           </button>
         </div>
+        {addError ? <p className="form-message is-error" role="alert">{addError}</p> : addDone ? <p className="form-message is-ok" role="status">{addDone}</p> : null}
       </section>
 
       <section className="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div className="ledger-toolbar">
-          <span>{editing ? '값을 바꾼 줄에만 저장 버튼이 나타납니다.' : '월별 납입금·잔액 기록'}</span>
-          <button className={`asset-edit-toggle ${editing ? 'is-on' : ''}`} onClick={() => setEditing((value) => !value)}>{editing ? '편집 완료' : '편집'}</button>
+          <span>{editing ? '여러 달을 고친 뒤 아래 저장 버튼을 한 번만 누르면 돼요. 바꾼 칸은 색으로 표시돼요.' : '월별 납입금·잔액 기록'}</span>
+          <button
+            className={`asset-edit-toggle ${editing ? 'is-on' : ''}`}
+            onClick={() => {
+              if (editing && ledger.dirtyCount && !window.confirm(`저장하지 않은 ${ledger.dirtyCount}개 달의 변경이 있어요. 버리고 편집을 끝낼까요?`)) return;
+              ledger.reset();
+              setEditing((value) => !value);
+            }}
+          >
+            {editing ? '편집 완료' : '편집'}
+          </button>
         </div>
         <div className="overflow-auto">
-          <table className={`ledger-table w-full text-sm ${editing ? 'min-w-[820px]' : 'min-w-[560px]'}`}>
+          <table className={`ledger-table w-full text-sm ${editing ? 'is-editing min-w-[780px]' : 'min-w-[560px]'}`}>
             <thead className="bg-zinc-50 text-left text-xs font-semibold text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
               <tr><th className="px-3 py-3">년/월</th><th className="px-3 py-3 text-right">월 납입금</th><th className="px-3 py-3 text-right">계좌잔액</th><th className="px-3 py-3 text-right">월 수익</th>{editing && <th className="px-3 py-3 text-right">관리</th>}</tr>
             </thead>
             <tbody>
               {(data?.rows ?? []).length ? (
-                (data?.rows ?? []).map((row) => <RetirementMonthRow key={row.period} row={row} editing={editing} onSaved={onSaved} />)
+                (data?.rows ?? []).map((row) => (
+                  <RetirementMonthRow
+                    key={row.period}
+                    row={row}
+                    editing={editing}
+                    draft={ledger.drafts[row.period]}
+                    onDraft={(next) => ledger.setDraft(row.period, { a: String(row.principal), b: String(row.balance) }, next)}
+                    busy={ledger.saving}
+                    onSaved={onSaved}
+                  />
+                ))
               ) : (
                 <tr><td className="px-3 py-5 text-zinc-500" colSpan={5}>입력된 퇴직연금 월별 데이터가 없습니다.</td></tr>
               )}
             </tbody>
           </table>
         </div>
+        {editing && (
+          <LedgerSaveBar
+            count={ledger.dirtyCount}
+            saving={ledger.saving}
+            message={ledger.message}
+            onReset={ledger.reset}
+            onSave={() => void ledger.saveAll((period, draft) => api.updateRetirementMonth({ period, principal: Number(draft.a || 0), balance: Number(draft.b || 0) }), onSaved)}
+          />
+        )}
       </section>
     </div>
   );
 }
 
-function RetirementMonthRow({ row, editing, onSaved }: { row: PensionSavingsData['rows'][number]; editing: boolean; onSaved: () => Promise<void> }) {
-  const [contribution, setContribution] = useState(String(row.principal));
-  const [accountBalance, setAccountBalance] = useState(String(row.balance));
-  const [saving, setSaving] = useState(false);
+type LedgerRowProps = {
+  row: PensionSavingsData['rows'][number];
+  editing: boolean;
+  draft?: { a: string; b: string };
+  onDraft: (next: { a: string; b: string }) => void;
+  busy: boolean;
+  onSaved: () => Promise<void>;
+};
 
-  useEffect(() => {
-    setContribution(String(row.principal));
-    setAccountBalance(String(row.balance));
-  }, [row.balance, row.principal]);
-
-  const dirty = Number(contribution || 0) !== row.principal || Number(accountBalance || 0) !== row.balance;
+function RetirementMonthRow({ row, editing, draft, onDraft, busy, onSaved }: LedgerRowProps) {
+  const [deleting, setDeleting] = useState(false);
   if (!editing) {
     return (
       <tr className="border-t border-zinc-100 dark:border-zinc-800">
@@ -2069,34 +2230,38 @@ function RetirementMonthRow({ row, editing, onSaved }: { row: PensionSavingsData
       </tr>
     );
   }
-
+  const original = { a: String(row.principal), b: String(row.balance) };
+  const current = draft ?? original;
   return (
-    <tr className="border-t border-zinc-100 dark:border-zinc-800">
-      <td className="px-3 py-3 font-semibold">{row.period}</td>
-      <td className="px-3 py-3 text-right"><input className="w-40 rounded-lg border border-zinc-300 bg-white p-2 text-right tabular-nums dark:border-zinc-700 dark:bg-zinc-950" inputMode="numeric" aria-label={`${row.period} 월 납입금`} value={formatAccountingInput(contribution)} onChange={(event) => setContribution(event.target.value.replace(/[^\d.-]/g, ''))} /></td>
-      <td className="px-3 py-3 text-right"><input className="w-40 rounded-lg border border-zinc-300 bg-white p-2 text-right tabular-nums dark:border-zinc-700 dark:bg-zinc-950" inputMode="numeric" aria-label={`${row.period} 계좌잔액`} value={formatAccountingInput(accountBalance)} onChange={(event) => setAccountBalance(event.target.value.replace(/[^\d.-]/g, ''))} /></td>
-      <td className={`px-3 py-3 text-right font-semibold tabular-nums ${row.profit < 0 ? 'text-expense' : 'text-gain'}`}>{formatMoney(row.profit)}</td>
-      <td className="px-3 py-3 text-right">
-        <div className="flex justify-end gap-2">
-          <button className="rounded-lg border border-expense/30 px-3 py-2 text-xs font-semibold text-expense hover:bg-expense-soft" disabled={saving} onClick={async () => { if (!window.confirm(`${row.period} 퇴직연금 데이터를 삭제할까요?`)) return; setSaving(true); try { await api.deleteRetirementMonth(row.period); await onSaved(); } finally { setSaving(false); } }}>삭제</button>
-          {dirty && <button className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white disabled:opacity-50" disabled={saving} onClick={async () => { setSaving(true); try { await api.updateRetirementMonth({ period: row.period, principal: Number(contribution || 0), balance: Number(accountBalance || 0) }); await onSaved(); } finally { setSaving(false); } }}>저장</button>}
-        </div>
+    <tr className={`border-t border-zinc-100 dark:border-zinc-800 ${draft ? 'is-dirty' : ''}`}>
+      <td className="px-3 py-3 font-semibold" data-label="년/월">{row.period}{draft && <span className="ledger-dirty-dot" aria-label="변경됨" />}</td>
+      <td className="px-3 py-3 text-right" data-label="월 납입금"><LedgerAmountInput label={`${row.period} 월 납입금`} value={current.a} original={original.a} onChange={(value) => onDraft({ ...current, a: value })} /></td>
+      <td className="px-3 py-3 text-right" data-label="계좌잔액"><LedgerAmountInput label={`${row.period} 계좌잔액`} value={current.b} original={original.b} onChange={(value) => onDraft({ ...current, b: value })} /></td>
+      <td className={`px-3 py-3 text-right font-semibold tabular-nums ${row.profit < 0 ? 'text-expense' : 'text-gain'}`} data-label="월 수익">{formatMoney(row.profit)}</td>
+      <td className="px-3 py-3 text-right" data-label="">
+        <button
+          className="rounded-lg border border-expense/30 px-3 py-2 text-xs font-semibold text-expense hover:bg-expense-soft disabled:opacity-40"
+          disabled={busy || deleting}
+          onClick={async () => {
+            if (!window.confirm(`${row.period} 퇴직연금 데이터를 삭제할까요? 되돌릴 수 없어요.`)) return;
+            setDeleting(true);
+            try {
+              await api.deleteRetirementMonth(row.period);
+              await onSaved();
+            } finally {
+              setDeleting(false);
+            }
+          }}
+        >
+          삭제
+        </button>
       </td>
     </tr>
   );
 }
 
-function PensionMonthRow({ row, editing, onSaved }: { row: PensionSavingsData['rows'][number]; editing: boolean; onSaved: () => Promise<void> }) {
-  const [principal, setPrincipal] = useState(String(row.principal));
-  const [profit, setProfit] = useState(String(row.profit));
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setPrincipal(String(row.principal));
-    setProfit(String(row.profit));
-  }, [row.principal, row.profit]);
-
-  const dirty = Number(principal || 0) !== row.principal || Number(profit || 0) !== row.profit;
+function PensionMonthRow({ row, editing, draft, onDraft, busy, onSaved }: LedgerRowProps) {
+  const [restoring, setRestoring] = useState(false);
   const basisBadge = <span className={`basis-badge ${row.isManual ? 'is-manual' : 'is-auto'}`}>{row.isManual ? '수동' : '자동'}</span>;
   if (!editing) {
     return (
@@ -2109,25 +2274,40 @@ function PensionMonthRow({ row, editing, onSaved }: { row: PensionSavingsData['r
       </tr>
     );
   }
-
+  const original = { a: String(row.principal), b: String(row.profit) };
+  const current = draft ?? original;
   return (
-    <tr className="border-t border-zinc-100 dark:border-zinc-800">
-      <td className="px-3 py-3 font-semibold">{row.period}</td>
-      <td className="px-3 py-3 text-right">
-        <input className="w-40 rounded-lg border border-zinc-300 bg-white p-2 text-right tabular-nums dark:border-zinc-700 dark:bg-zinc-950" inputMode="numeric" aria-label={`${row.period} 월 납입금`} value={formatAccountingInput(principal)} onChange={(event) => setPrincipal(event.target.value.replace(/[^\d.-]/g, ''))} />
-        {row.isManual && <div className="mt-1 text-[11px] text-zinc-400">자동 {formatMoney(row.autoPrincipal)}</div>}
+    <tr className={`border-t border-zinc-100 dark:border-zinc-800 ${draft ? 'is-dirty' : ''}`}>
+      <td className="px-3 py-3 font-semibold" data-label="년/월">{row.period}{draft && <span className="ledger-dirty-dot" aria-label="변경됨" />}</td>
+      <td className="px-3 py-3 text-right" data-label="월 납입금">
+        <LedgerAmountInput label={`${row.period} 월 납입금`} value={current.a} original={original.a} onChange={(value) => onDraft({ ...current, a: value })} />
+        {row.isManual && !draft && <div className="mt-1 text-[11px] text-zinc-400">자동 {formatMoney(row.autoPrincipal)}</div>}
       </td>
-      <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatMoney(row.balance)}</td>
-      <td className="px-3 py-3 text-right">
-        <input className={`w-40 rounded-lg border border-zinc-300 bg-white p-2 text-right tabular-nums dark:border-zinc-700 dark:bg-zinc-950 ${Number(profit) < 0 ? 'text-expense' : ''}`} inputMode="numeric" aria-label={`${row.period} 월 수익`} value={formatAccountingInput(profit)} onChange={(event) => setProfit(event.target.value.replace(/[^\d.-]/g, ''))} />
-        {row.isManual && <div className="mt-1 text-[11px] text-zinc-400">자동 {formatMoney(row.autoProfit)}</div>}
+      <td className="px-3 py-3 text-right font-semibold tabular-nums" data-label="계좌잔액">{formatMoney(row.balance)}</td>
+      <td className="px-3 py-3 text-right" data-label="월 수익">
+        <LedgerAmountInput label={`${row.period} 월 수익`} value={current.b} original={original.b} negativeTone onChange={(value) => onDraft({ ...current, b: value })} />
+        {row.isManual && !draft && <div className="mt-1 text-[11px] text-zinc-400">자동 {formatMoney(row.autoProfit)}</div>}
       </td>
-      <td className="px-3 py-3">{basisBadge}</td>
-      <td className="px-3 py-3 text-right">
-        <div className="flex justify-end gap-2">
-          {row.isManual && <button className="link-button text-xs" disabled={saving} onClick={async () => { setSaving(true); try { await api.deletePensionMonth(row.period); await onSaved(); } finally { setSaving(false); } }}>자동값 복원</button>}
-          {dirty && <button className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white disabled:opacity-50" disabled={saving} onClick={async () => { setSaving(true); try { await api.updatePensionMonth({ period: row.period, principal: Number(principal || 0), profit: Number(profit || 0) }); await onSaved(); } finally { setSaving(false); } }}>저장</button>}
-        </div>
+      <td className="px-3 py-3" data-label="계산 기준">{basisBadge}</td>
+      <td className="px-3 py-3 text-right" data-label="">
+        {row.isManual && (
+          <button
+            className="link-button text-xs"
+            disabled={busy || restoring}
+            onClick={async () => {
+              if (!window.confirm(`${row.period}의 수동 입력을 지우고 거래에서 계산한 자동값으로 되돌릴까요?`)) return;
+              setRestoring(true);
+              try {
+                await api.deletePensionMonth(row.period);
+                await onSaved();
+              } finally {
+                setRestoring(false);
+              }
+            }}
+          >
+            자동값 복원
+          </button>
+        )}
       </td>
     </tr>
   );
@@ -2331,6 +2511,8 @@ function SettingsForm({
   const [manualMonth, setManualMonth] = useState('');
   const [manualAmount, setManualAmount] = useState('');
   const [saving, setSaving] = useState(false);
+  const [settingsMessage, setSettingsMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [manualError, setManualError] = useState('');
   const [manualSaving, setManualSaving] = useState(false);
   const [backupSaving, setBackupSaving] = useState(false);
   const [backupRestoring, setBackupRestoring] = useState(false);
@@ -2428,23 +2610,31 @@ function SettingsForm({
               </div>
             </label>
           </div>
-          <label className="mt-3 flex items-center gap-2 text-sm font-medium">
-            <input className="h-4 w-4 accent-accent" type="checkbox" checked={usIndexDollarBasis} onChange={(event) => setUsIndexDollarBasis(event.target.checked)} />
-            미국 지수 달러 기준
-          </label>
-          <label className="mt-3 flex items-start gap-2 text-sm font-medium">
-            <input className="mt-0.5 h-4 w-4 accent-accent" type="checkbox" checked={hideAllocationAmounts} onChange={(event) => setHideAllocationAmounts(event.target.checked)} />
-            <span>
-              대시보드 자산 구성에서 금액 숨기기
-              <span className="block text-xs font-normal text-zinc-500">켜면 자산 구성 카드에 비중(%)만 보이고 금액은 가려집니다.</span>
-            </span>
-          </label>
+          <div className="asset-editor-switches mt-3">
+            <label className="asset-switch">
+              <span>
+                <b>미국 지수 달러 기준</b>
+                <small>켜면 나스닥100·S&amp;P500 수익률을 원화 환산 없이 달러 기준으로 비교해요.</small>
+              </span>
+              <input type="checkbox" role="switch" checked={usIndexDollarBasis} onChange={(event) => { setUsIndexDollarBasis(event.target.checked); setSettingsMessage(null); }} />
+              <i aria-hidden="true" />
+            </label>
+            <label className="asset-switch">
+              <span>
+                <b>대시보드 자산 구성에서 금액 숨기기</b>
+                <small>켜면 자산 구성 카드에 비중(%)만 보이고 금액은 가려져요.</small>
+              </span>
+              <input type="checkbox" role="switch" checked={hideAllocationAmounts} onChange={(event) => { setHideAllocationAmounts(event.target.checked); setSettingsMessage(null); }} />
+              <i aria-hidden="true" />
+            </label>
+          </div>
         </div>
         <button
           className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           disabled={saving}
           onClick={async () => {
             setSaving(true);
+            setSettingsMessage(null);
             try {
               await api.updateSettings({
                 appTitle,
@@ -2458,13 +2648,17 @@ function SettingsForm({
                 wealthBenchmark: settings?.wealthBenchmark ?? null
               });
               await onSaved();
+              setSettingsMessage({ tone: 'ok', text: '저장했어요. 바뀐 설정이 화면에 반영됐어요.' });
+            } catch (error) {
+              setSettingsMessage({ tone: 'error', text: error instanceof Error ? error.message : '설정을 저장하지 못했어요.' });
             } finally {
               setSaving(false);
             }
           }}
         >
-          {saving ? '저장 중' : '저장'}
+          {saving ? '저장 중…' : '저장'}
         </button>
+        {settingsMessage && <p className={`form-message is-${settingsMessage.tone}`} role="status">{settingsMessage.text}</p>}
       </div>
       )}
 
@@ -2477,7 +2671,7 @@ function SettingsForm({
         </p>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <button
-            className="h-10 rounded-lg bg-zinc-950 px-4 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-950"
+            className="h-10 rounded-lg bg-accent px-4 text-sm font-semibold text-white disabled:opacity-50"
             disabled={backupSaving || backupRestoring}
             onClick={async () => {
               setBackupSaving(true);
@@ -2541,7 +2735,7 @@ function SettingsForm({
             </p>
           </div>
           <button
-            className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="btn-outline"
             disabled={benchmarkRefreshing}
             onClick={async () => {
               setBenchmarkRefreshing(true);
@@ -2595,7 +2789,7 @@ function SettingsForm({
           </div>
           <div className="flex flex-wrap gap-2">
             <button
-              className="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
+              className="btn-outline"
               disabled={marketRefreshing}
               onClick={async () => {
                 setMarketRefreshing(true);
@@ -2611,7 +2805,7 @@ function SettingsForm({
               {marketRefreshing ? '불러오는 중...' : '최신 데이터 다시 불러오기'}
             </button>
             <a
-              className="inline-flex items-center rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white"
+              className="btn-outline"
               href="https://github.com/hopeon0522/easy-moneybook-web/actions/workflows/pages.yml"
               target="_blank"
               rel="noreferrer"
@@ -2638,51 +2832,52 @@ function SettingsForm({
           <span className="text-lg text-zinc-400 transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
         </summary>
         <div className="pt-1">
-        <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_2fr_auto]">
-          <input
-            className="rounded-lg border border-zinc-300 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-950"
-            inputMode="numeric"
-            placeholder="년"
-            value={manualYear}
-            onChange={(event) => setManualYear(event.target.value.replace(/\D/g, '').slice(0, 4))}
-          />
-          <input
-            className="rounded-lg border border-zinc-300 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-950"
-            inputMode="numeric"
-            placeholder="월"
-            value={manualMonth}
-            onChange={(event) => setManualMonth(event.target.value.replace(/\D/g, '').slice(0, 2))}
-          />
-          <input
-            className="rounded-lg border border-zinc-300 bg-white p-2 text-right dark:border-zinc-700 dark:bg-zinc-950"
-            inputMode="numeric"
-            placeholder="순자산 금액"
-            value={manualAmount}
-            onChange={(event) => setManualAmount(event.target.value.replace(/[^\d.-]/g, ''))}
-          />
+        <div className="form-row mt-3">
+          <label className="form-field is-narrow">
+            <span>년</span>
+            <input inputMode="numeric" autoComplete="off" placeholder="2023" value={manualYear} onChange={(event) => { setManualYear(event.target.value.replace(/\D/g, '').slice(0, 4)); setManualError(''); }} />
+          </label>
+          <label className="form-field is-narrow">
+            <span>월</span>
+            <input inputMode="numeric" autoComplete="off" placeholder="12" value={manualMonth} onChange={(event) => { setManualMonth(event.target.value.replace(/\D/g, '').slice(0, 2)); setManualError(''); }} />
+          </label>
+          <label className="form-field is-wide">
+            <span>그 달의 순자산</span>
+            <input className="text-right tabular-nums" inputMode="numeric" autoComplete="off" value={formatAmountInput(manualAmount)} onChange={(event) => { setManualAmount(formatAmountInput(event.target.value)); setManualError(''); }} />
+            <small>{manualAmount && manualAmount !== '-' ? formatKoreanMoney(parseAmountInput(manualAmount)) : '엑셀 기록이 없는 과거 달의 순자산 (부채는 빼고)'}</small>
+          </label>
           <button
-            className="rounded-lg bg-zinc-950 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-950"
+            className="form-submit"
             disabled={manualSaving}
             onClick={async () => {
-              const month = manualMonth.padStart(2, '0');
-              const period = `${manualYear}-${month}`;
+              const monthNumber = Number(manualMonth);
+              if (manualYear.length !== 4 || !monthNumber || monthNumber > 12) {
+                setManualError('년은 4자리, 월은 1~12로 입력해 주세요.');
+                return;
+              }
+              if (!manualAmount || manualAmount === '-') {
+                setManualError('순자산 금액을 입력해 주세요.');
+                return;
+              }
+              const period = `${manualYear}-${manualMonth.padStart(2, '0')}`;
               setManualSaving(true);
               try {
-                await api.addManualNetWorth({ period, amount: Number(manualAmount) });
+                await api.addManualNetWorth({ period, amount: parseAmountInput(manualAmount) });
                 setManualYear('');
                 setManualMonth('');
                 setManualAmount('');
                 await onManualChanged();
               } catch (error) {
-                window.alert(error instanceof Error ? error.message : '수동 순자산 저장에 실패했습니다.');
+                setManualError(error instanceof Error ? error.message : '수동 순자산을 저장하지 못했어요.');
               } finally {
                 setManualSaving(false);
               }
             }}
           >
-            추가
+            {manualSaving ? '저장 중…' : '추가'}
           </button>
         </div>
+        {manualError && <p className="form-message is-error" role="alert">{manualError}</p>}
         <div className="mt-3 overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-800">
           <table className="min-w-full text-sm">
             <thead className="bg-zinc-50 text-left text-xs font-semibold text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
@@ -2702,6 +2897,7 @@ function SettingsForm({
                       <button
                         className="rounded-lg border border-expense/30 px-3 py-1.5 text-xs font-semibold text-expense hover:bg-expense-soft"
                         onClick={async () => {
+                          if (!window.confirm(`${point.period} 수동 순자산(${formatMoney(point.amount)})을 삭제할까요? 되돌릴 수 없어요.`)) return;
                           await api.deleteManualNetWorth(point.id);
                           await onManualChanged();
                         }}

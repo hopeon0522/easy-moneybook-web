@@ -165,3 +165,12 @@ Pre-release state: v0.14.1 (`e0ec61f`), saved as branch `backup/v0.14.1`.
 - 자산 tab edit mode replaces the 9-column table (one save button per row) with a selectable list and one editor panel: kind chips, linked account for check cards, initial amount with comma input and 만/억 preview, switches for 계산 포함 / 목록에서 숨기기, up/down buttons, one save. Wide screens show the panel on the right; 1023px and below show it under the selected row. Rows can be dragged to reorder within a group.
 - Saving still calls `api.updateAsset` with the same fields; no calculation or storage code changed (`src/api/client.ts` version string only). Type-checked (`tsc --noEmit`) and built with the real dependencies on the Mac VM before pushing.
 Rollback: `git revert <v0.15.0 commit>` and push, or check out `backup/v0.14.1`.
+
+# v0.15.1 batch save for pension ledgers and consistent forms
+
+Pre-release state: v0.15.0 (`ae25c93`), saved as branch `backup/v0.15.0`.
+- 연금저축 / 퇴직연금 monthly edit: one "변경 N건 저장" bar instead of a save button per row; changed cells are highlighted with a 만/억 preview; tables become cards on narrow screens; leaving edit mode with unsaved changes asks first. Saves call the same `api.updatePensionMonth` / `api.updateRetirementMonth` per changed month.
+- 퇴직연금 add form and 데이터 tab 과거 순자산 form: visible labels, comma input with 만/억 preview, inline validation (year 4 digits, month 1–12, amount required) instead of alerts. Deleting a manual net worth point now asks for confirmation.
+- Black buttons replaced (backup = mint primary, other data-tab actions = outline). Settings checkboxes became switches and saving shows a confirmation message.
+- No calculation or storage code changed (`src/api/client.ts` version string only). Type-checked and built on the Mac VM; flows tested in Chrome at 1440px and 390px.
+Rollback: `git revert <v0.15.1 commit>` and push, or check out `backup/v0.15.0`.
