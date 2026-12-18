@@ -96,6 +96,9 @@ export interface AppSettings {
   pensionChartGridYWon: number;
   usIndexDollarBasis: boolean;
   hideAllocationAmounts: boolean;
+  /** 월별 순자산 변화 요약: 최근 달과 비교할 기간 (직전 N년 M개월) */
+  netWorthChangeYears: number;
+  netWorthChangeMonths: number;
   wealthBenchmark: WealthBenchmark | null;
 }
 

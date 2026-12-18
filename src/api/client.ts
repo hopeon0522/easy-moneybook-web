@@ -44,7 +44,7 @@ type BackupSummary = {
 };
 
 const backupFormatVersion = 1;
-const backupAppVersion = '0.15.2';
+const backupAppVersion = '0.16.0';
 const backupArrayKeys = ['transactions', 'assets', 'categories', 'tags', 'settings', 'manual_net_worth', 'import_files'] as const;
 
 const settingsDefaults: AppSettings = {
@@ -56,6 +56,8 @@ const settingsDefaults: AppSettings = {
   pensionChartGridYWon: 10_000_000,
   usIndexDollarBasis: false,
   hideAllocationAmounts: false,
+  netWorthChangeYears: 0,
+  netWorthChangeMonths: 1,
   wealthBenchmark: null
 };
 const pensionAssetName = '삼성증권연금저축';
@@ -502,8 +504,22 @@ async function settings(): Promise<AppSettings> {
     pensionChartGridYWon: Math.max(10_000, Number(values.pensionChartGridYWon || settingsDefaults.pensionChartGridYWon)),
     usIndexDollarBasis: values.usIndexDollarBasis === 'true',
     hideAllocationAmounts: values.hideAllocationAmounts === 'true',
+    ...normalizeChangePeriod(values.netWorthChangeYears, values.netWorthChangeMonths),
     wealthBenchmark
   };
+}
+
+/** 순자산 변화 비교 기간: 0~50년, 0~11개월, 합계 최소 1개월. 값이 없으면 기본(직전 1개월). */
+function normalizeChangePeriod(rawYears: unknown, rawMonths: unknown) {
+  const read = (value: unknown, fallback: number, max: number) => {
+    if (value === undefined || value === null || value === '') return fallback;
+    const number = Math.round(Number(value));
+    return Number.isFinite(number) ? Math.min(max, Math.max(0, number)) : fallback;
+  };
+  const netWorthChangeYears = read(rawYears, settingsDefaults.netWorthChangeYears, 50);
+  let netWorthChangeMonths = read(rawMonths, settingsDefaults.netWorthChangeMonths, 11);
+  if (netWorthChangeYears === 0 && netWorthChangeMonths === 0) netWorthChangeMonths = 1;
+  return { netWorthChangeYears, netWorthChangeMonths };
 }
 
 async function updateSettings(input: AppSettings): Promise<AppSettings> {
@@ -516,7 +532,8 @@ async function updateSettings(input: AppSettings): Promise<AppSettings> {
     pensionChartGridXMonths: Math.max(1, Math.round(Number(input.pensionChartGridXMonths || 12))),
     pensionChartGridYWon: Math.max(10_000, Math.round(Number(input.pensionChartGridYWon || 10_000_000) / 10_000) * 10_000),
     usIndexDollarBasis: Boolean(input.usIndexDollarBasis),
-    hideAllocationAmounts: Boolean(input.hideAllocationAmounts)
+    hideAllocationAmounts: Boolean(input.hideAllocationAmounts),
+    ...normalizeChangePeriod(input.netWorthChangeYears, input.netWorthChangeMonths)
   };
   const now = new Date().toISOString();
   for (const [key, value] of Object.entries(next)) {

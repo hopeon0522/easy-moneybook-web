@@ -6,7 +6,7 @@
 
 ## 프로젝트 한 줄 요약
 편한가계부(Android) 백업 Excel(.xlsx)을 업로드해 브라우저에서 거래·자산·연금·순자산을 분석하는 개인 가계부 웹앱.
-배포: GitHub Pages (`https://github.com/hopeon0522/easy-moneybook-web`), 현재 버전 **v0.15.2**. 이전 상태 백업: 브랜치 `backup/v0.15.1`, `backup/v0.15.0`, `backup/v0.14.1`, `backup/v0.14.0`, `backup/v0.13.5`, `backup/v0.13.4`, `backup/v0.13.3`, `backup/v0.13.2`, `backup/v0.13.1`, `backup/v0.13.0`, `backup/v0.12.0`, `backup/v0.11.5`, `backup/v0.11.4`, `backup/v0.11.3`, `backup/v0.11.2`, `backup/v0.11.1`, `backup/v0.11.0`, `backup/v0.10.0`, 태그 `backup/v0.9.7-pre-claude`.
+배포: GitHub Pages (`https://github.com/hopeon0522/easy-moneybook-web`), 현재 버전 **v0.16.0**. 이전 상태 백업: 브랜치 `backup/v0.15.2`, `backup/v0.15.1`, `backup/v0.15.0`, `backup/v0.14.1`, `backup/v0.14.0`, `backup/v0.13.5`, `backup/v0.13.4`, `backup/v0.13.3`, `backup/v0.13.2`, `backup/v0.13.1`, `backup/v0.13.0`, `backup/v0.12.0`, `backup/v0.11.5`, `backup/v0.11.4`, `backup/v0.11.3`, `backup/v0.11.2`, `backup/v0.11.1`, `backup/v0.11.0`, `backup/v0.10.0`, 태그 `backup/v0.9.7-pre-claude`.
 
 ## 아키텍처 (중요)
 - **실제 운영 경로는 100% 프론트엔드**입니다. 개인 데이터는 브라우저 **IndexedDB**(`easy-moneybook-local` DB / `state` 스토어 / `primary` 키)에만 저장됩니다. (커밋 `7c32470 Store personal data locally in browser`)
@@ -65,10 +65,10 @@
 - 계산/데이터 파일(`src/api/client.ts` 로직, `src/lib/*`, 기존 `src/utils/*`의 계산, `server/*`)은 디자인 작업에서 수정하지 않습니다. 커밋 전에 `git diff --stat`으로 확인하세요.
 
 ## 메뉴 구조 (v0.12.0~)
-개요(대시보드) · 분석(거래내역·통계·캘린더) · 자산(자산·연금·자산추정) · 관리(데이터·설정). `App.tsx`의 `tabs`, `navGroups`, `mobilePrimaryTabs`. 탭 이름을 바꾸면 `scripts/smoke-test.mjs`의 목록도 함께 고칩니다. 데이터 탭 = 업로드 파일 + 백업/복원 + 통계/시장지수 갱신 + 과거 순자산. v0.15.2부터 왼쪽 메뉴(`data-nav`, 각 항목 아래 상태 한 줄) + 오른쪽 상세(`data-detail`) 두 칸 구조이고, 고른 항목은 `localStorage['emb-data-pane']`에 기억합니다. 상세는 `SettingsForm section="data" dataPane=...`가 해당 블록 하나만 그립니다(`show(key)`). 1023px 이하는 메뉴가 위쪽 가로 스크롤. 설정 탭 = 화면 설정(`SettingsForm section="settings"`).
+개요(대시보드) · 분석(거래내역·통계·캘린더) · 자산(자산·연금·자산추정) · 관리(데이터·설정). `App.tsx`의 `tabs`, `navGroups`, `mobilePrimaryTabs`. 탭 이름을 바꾸면 `scripts/smoke-test.mjs`의 목록도 함께 고칩니다. 데이터 탭 = 업로드 파일 + 백업/복원 + 통계/시장지수 갱신 + 과거 순자산. v0.15.2부터 왼쪽 메뉴(`data-nav`, 각 항목 아래 상태 한 줄) + 오른쪽 상세(`data-detail`) 두 칸 구조이고, 고른 항목은 `localStorage['emb-data-pane']`에 기억합니다. 상세는 `SettingsForm section="data" dataPane=...`가 해당 블록 하나만 그립니다(`show(key)`). 1023px 이하는 메뉴가 위쪽 가로 스크롤. 설정 탭도 v0.16.0부터 같은 두 칸 구조(메뉴: 이름·부제목 / 순자산 차트 / 연금 차트 / 대시보드 표시, `localStorage['emb-settings-pane']`, `SettingsForm section="settings" settingsPane=...`가 `showS(key)`로 한 블록만 그림. 저장 버튼은 모든 설정을 한 번에 저장).
 
 ## 설정 항목
-설정은 `settings` 테이블의 key/value 행으로 저장됩니다(백업에 포함). 브라우저 탭 제목은 설정의 `appTitle`(이름)을 따릅니다(v0.14.1). 저장값의 줄바꿈은 그대로 두고 탭에서는 띄어쓰기로 바꿔 표시, `localStorage['emb-tab-title']`에 기억해 index.html이 첫 화면부터 적용. 새 설정을 추가할 때는 `AppSettings` 타입, `client.ts`의 `settingsDefaults`·`settings()`·`updateSettings()`, `App.tsx`의 `SettingsForm`을 함께 고칩니다. 예: `usIndexDollarBasis`, `hideAllocationAmounts`(대시보드 자산 구성 금액 숨기기, v0.11.5).
+설정은 `settings` 테이블의 key/value 행으로 저장됩니다(백업에 포함). 브라우저 탭 제목은 설정의 `appTitle`(이름)을 따릅니다(v0.14.1). 저장값의 줄바꿈은 그대로 두고 탭에서는 띄어쓰기로 바꿔 표시, `localStorage['emb-tab-title']`에 기억해 index.html이 첫 화면부터 적용. 새 설정을 추가할 때는 `AppSettings` 타입, `client.ts`의 `settingsDefaults`·`settings()`·`updateSettings()`, `App.tsx`의 `SettingsForm`을 함께 고칩니다. 예: `usIndexDollarBasis`, `hideAllocationAmounts`(대시보드 자산 구성 금액 숨기기, v0.11.5), `netWorthChangeYears`/`netWorthChangeMonths`(v0.16.0, 대시보드 '월별 순자산 변화' 요약을 최근 달 vs 직전 N년 M개월 전 달로 비교. 기본 0년 1개월, `normalizeChangePeriod`가 0~50년·0~11개월·최소 1개월로 맞춤. 그 달 기록이 없으면 그 이전 가장 가까운 달, 그것도 없으면 '비교할 수 없어요'. 요약은 차트 기간 버튼과 무관하게 월별 데이터 기준).
 
 ## 아이콘
 `public/icons/teal/`(v0.13.1 민트, 사파리 캐시 때문에 v0.13.0의 `mint/`에서 이름 변경: favicon.svg·16·32·48 png, apple-touch-icon 180 꽉 찬 정사각형, mask-icon.svg; 이전 테라코타는 `public/icons/warm/`, 네이비는 `public/icons/`)와 `public/favicon.ico`(`?v=8`). 앱 큰 아이콘 원본은 `assets/app-icon/easy-moneybook-icon.svg`. 사파리는 아이콘을 오래 저장하므로 디자인을 바꿀 때는 파일 이름을 바꿉니다.

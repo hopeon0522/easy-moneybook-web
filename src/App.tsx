@@ -64,10 +64,12 @@ const benchmarkColors: Record<MarketBenchmarkKey, string> = {
   nasdaq100: '#8B6FD6',
   sp500: '#F0A23B'
 };
-const appVersion = 'v0.15.2';
+const appVersion = 'v0.16.0';
 const LoosePie = Pie as unknown as ComponentType<any>;
 const dataPaneKeys = ['uploads', 'backup', 'wealth', 'market', 'manual'] as const;
 type DataPane = (typeof dataPaneKeys)[number];
+const settingsPaneKeys = ['general', 'networth', 'pension', 'dashboard'] as const;
+type SettingsPane = (typeof settingsPaneKeys)[number];
 const assetKindLabels: Record<AssetKind, string> = {
   savings: '저축',
   investment: '투자',
@@ -447,6 +449,22 @@ export default function App() {
       return 'uploads';
     }
   });
+  const [settingsPane, setSettingsPane] = useState<SettingsPane>(() => {
+    try {
+      const saved = localStorage.getItem('emb-settings-pane');
+      return settingsPaneKeys.includes(saved as SettingsPane) ? (saved as SettingsPane) : 'general';
+    } catch {
+      return 'general';
+    }
+  });
+  const chooseSettingsPane = (pane: SettingsPane) => {
+    setSettingsPane(pane);
+    try {
+      localStorage.setItem('emb-settings-pane', pane);
+    } catch {
+      // 기억하지 못해도 화면은 그대로 동작합니다.
+    }
+  };
   const chooseDataPane = (pane: DataPane) => {
     setDataPane(pane);
     try {
@@ -616,13 +634,21 @@ export default function App() {
     const first = dayjs(`${last}-01`).subtract(netWorthRange === '1y' ? 12 : 36, 'month').format('YYYY-MM');
     return netWorthRows.filter((row) => row.month >= first);
   }, [netWorthMode, netWorthRange, netWorthRows]);
+  // 순자산 변화 요약: 최근 달 vs 설정한 '직전 N년 M개월' 전 (월별 데이터 기준, 그 달이 없으면 그 이전 가장 가까운 달)
+  const changeYears = settings.data?.netWorthChangeYears ?? 0;
+  const changeMonths = settings.data?.netWorthChangeMonths ?? 1;
   const netWorthRangeChange = useMemo(() => {
-    if (netWorthVisibleRows.length < 2) return null;
-    const first = netWorthVisibleRows[0];
-    const last = netWorthVisibleRows[netWorthVisibleRows.length - 1];
-    const amount = last.netWorth - first.netWorth;
-    return { amount, rate: first.netWorth ? (amount / Math.abs(first.netWorth)) * 100 : null, from: first.month, to: last.month };
-  }, [netWorthVisibleRows]);
+    const monthly = dashboard.data?.assetLine ?? [];
+    if (monthly.length < 2) return null;
+    const last = monthly[monthly.length - 1];
+    const span = Math.max(1, changeYears * 12 + changeMonths);
+    const target = dayjs(`${last.month}-01`).subtract(span, 'month').format('YYYY-MM');
+    const base = [...monthly].reverse().find((row) => row.month <= target);
+    const label = [changeYears ? `${changeYears}년` : '', changeMonths ? `${changeMonths}개월` : ''].filter(Boolean).join(' ');
+    if (!base) return { label, missing: true as const, target, to: last.month };
+    const amount = last.netWorth - base.netWorth;
+    return { label, missing: false as const, amount, rate: base.netWorth ? (amount / Math.abs(base.netWorth)) * 100 : null, from: base.month, to: last.month };
+  }, [changeMonths, changeYears, dashboard.data?.assetLine]);
   // 짧은 기간은 X축 눈금 간격을 줄여서 날짜가 보이게 합니다 (설정값보다 촘촘해지기만 함)
   const netWorthXInterval = netWorthMode === 'monthly' && netWorthRange === '1y' ? Math.min(chartGridXMonths, 3) : netWorthMode === 'monthly' && netWorthRange === '3y' ? Math.min(chartGridXMonths, 6) : chartGridXMonths;
   const netWorthXTicks = useMemo(() => gridMonthTicksFrom(netWorthVisibleRows, netWorthXInterval), [netWorthXInterval, netWorthVisibleRows]);
@@ -882,9 +908,17 @@ export default function App() {
                 </div>
                 {netWorthRangeChange && (
                   <div className="range-summary">
-                    <span>{dayjs(`${netWorthRangeChange.from}-01`).format(netWorthMode === 'monthly' ? 'YYYY.MM' : 'YYYY')} → {dayjs(`${netWorthRangeChange.to}-01`).format(netWorthMode === 'monthly' ? 'YYYY.MM' : 'YYYY')}</span>
-                    <strong className={netWorthRangeChange.amount < 0 ? 'text-expense' : 'text-gain'}>{netWorthRangeChange.amount > 0 ? '+' : ''}{formatMoney(netWorthRangeChange.amount)}</strong>
-                    {netWorthRangeChange.rate != null && <small className={netWorthRangeChange.amount < 0 ? 'text-expense' : 'text-gain'}>({netWorthRangeChange.rate > 0 ? '+' : ''}{netWorthRangeChange.rate.toFixed(1)}%)</small>}
+                    <em className="range-summary-tag">직전 {netWorthRangeChange.label}</em>
+                    {netWorthRangeChange.missing ? (
+                      <span>{dayjs(`${netWorthRangeChange.target}-01`).format('YYYY.MM')} 이전 기록이 없어 비교할 수 없어요</span>
+                    ) : (
+                      <>
+                        <span>{dayjs(`${netWorthRangeChange.from}-01`).format('YYYY.MM')} → {dayjs(`${netWorthRangeChange.to}-01`).format('YYYY.MM')}</span>
+                        <strong className={netWorthRangeChange.amount < 0 ? 'text-expense' : 'text-gain'}>{netWorthRangeChange.amount > 0 ? '+' : ''}{formatMoney(netWorthRangeChange.amount)}</strong>
+                        {netWorthRangeChange.rate != null && <small className={netWorthRangeChange.amount < 0 ? 'text-expense' : 'text-gain'}>({netWorthRangeChange.rate > 0 ? '+' : ''}{netWorthRangeChange.rate.toFixed(1)}%)</small>}
+                      </>
+                    )}
+                    <button type="button" className="link-button" onClick={() => { chooseSettingsPane('networth'); setTab('설정'); window.scrollTo({ top: 0 }); }}>기간 바꾸기</button>
                   </div>
                 )}
                 <div className="h-72">
@@ -1613,20 +1647,49 @@ export default function App() {
             />
           )}
 
-          {tab === '설정' && (
-            <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <h2 className="mb-3"><TitleIcon icon={Settings} />화면 설정</h2>
-              <SettingsForm
-                section="settings"
-                settings={settings.data}
-                manualPoints={manualNetWorth.data ?? []}
-                marketData={marketBenchmarks.data}
-                onSaved={settings.reload}
-                onManualChanged={refreshAll}
-                onMarketReload={marketBenchmarks.reload}
-              />
-            </section>
-          )}
+          {tab === '설정' && (() => {
+            const data = settings.data;
+            const changeLabel = data ? [data.netWorthChangeYears ? `${data.netWorthChangeYears}년` : '', data.netWorthChangeMonths ? `${data.netWorthChangeMonths}개월` : ''].filter(Boolean).join(' ') : '';
+            const panes: Array<{ key: SettingsPane; label: string; note: string; icon: LucideIcon }> = [
+              { key: 'general', label: '이름·부제목', note: (data?.appTitle ?? '').replace(/\s*\n\s*/g, ' ') || '기본 이름', icon: BookOpen },
+              { key: 'networth', label: '순자산 차트', note: `변화 비교: 직전 ${changeLabel || '1개월'}`, icon: TrendingUp },
+              { key: 'pension', label: '연금 차트', note: data?.usIndexDollarBasis ? '미국 지수 달러 기준' : '미국 지수 원화 환산', icon: Landmark },
+              { key: 'dashboard', label: '대시보드 표시', note: data?.hideAllocationAmounts ? '자산 구성 금액 숨김' : '자산 구성 금액 표시', icon: LayoutDashboard }
+            ];
+            const current = panes.find((pane) => pane.key === settingsPane) ?? panes[0];
+            return (
+              <div className="data-layout">
+                <nav className="data-nav" aria-label="설정 메뉴">
+                  {panes.map((pane) => {
+                    const Icon = pane.icon;
+                    return (
+                      <button key={pane.key} type="button" className={pane.key === current.key ? 'is-active' : ''} aria-current={pane.key === current.key ? 'page' : undefined} onClick={() => chooseSettingsPane(pane.key)}>
+                        <i aria-hidden="true"><Icon size={17} strokeWidth={2.1} /></i>
+                        <span>
+                          <b>{pane.label}</b>
+                          <small>{pane.note}</small>
+                        </span>
+                        <ChevronRight className="data-nav-chevron" size={16} strokeWidth={2.2} aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </nav>
+                <section className="data-detail settings-detail rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+                  <h2 className="mb-4">{current.label}</h2>
+                  <SettingsForm
+                    section="settings"
+                    settingsPane={current.key}
+                    settings={settings.data}
+                    manualPoints={manualNetWorth.data ?? []}
+                    marketData={marketBenchmarks.data}
+                    onSaved={settings.reload}
+                    onManualChanged={refreshAll}
+                    onMarketReload={marketBenchmarks.reload}
+                  />
+                </section>
+              </div>
+            );
+          })()}
 
           {(dashboard.error || transactions.error || metadata.error || imports.error || settings.error || manualNetWorth.error || pensionSavings.error || retirementPension.error || pensionPerformance.error || marketBenchmarks.error) && (
             <div className="mt-4 rounded-lg bg-rose-100 p-3 text-sm text-rose-700">
@@ -2538,6 +2601,7 @@ function AssetManager({
 function SettingsForm({
   section,
   dataPane,
+  settingsPane,
   settings,
   manualPoints,
   marketData,
@@ -2548,6 +2612,8 @@ function SettingsForm({
   section: 'settings' | 'data';
   /** 데이터 탭에서 오른쪽에 보여줄 항목 하나 (없으면 전부) */
   dataPane?: DataPane;
+  /** 설정 탭에서 오른쪽에 보여줄 항목 하나 (없으면 전부) */
+  settingsPane?: SettingsPane;
   settings?: AppSettings | null;
   manualPoints: ManualNetWorthPoint[];
   marketData?: MarketBenchmarkData | null;
@@ -2556,6 +2622,7 @@ function SettingsForm({
   onMarketReload: () => Promise<void>;
 }) {
   const show = (key: DataPane) => !dataPane || dataPane === key;
+  const showS = (key: SettingsPane) => !settingsPane || settingsPane === key;
   const [appTitle, setAppTitle] = useState(settings?.appTitle ?? 'EasyMoneyBook Web');
   const [appSubtitle, setAppSubtitle] = useState(settings?.appSubtitle ?? '편한가계부 Excel 백업 분석 공간');
   const [chartGridXMonths, setChartGridXMonths] = useState(String(settings?.chartGridXMonths ?? 12));
@@ -2564,6 +2631,8 @@ function SettingsForm({
   const [pensionChartGridYTenThousand, setPensionChartGridYTenThousand] = useState(String(Math.round((settings?.pensionChartGridYWon ?? 10_000_000) / 10_000)));
   const [usIndexDollarBasis, setUsIndexDollarBasis] = useState(settings?.usIndexDollarBasis ?? false);
   const [hideAllocationAmounts, setHideAllocationAmounts] = useState(settings?.hideAllocationAmounts ?? false);
+  const [changeYears, setChangeYears] = useState(String(settings?.netWorthChangeYears ?? 0));
+  const [changeMonths, setChangeMonths] = useState(String(settings?.netWorthChangeMonths ?? 1));
   const [manualYear, setManualYear] = useState('');
   const [manualMonth, setManualMonth] = useState('');
   const [manualAmount, setManualAmount] = useState('');
@@ -2586,6 +2655,8 @@ function SettingsForm({
       setPensionChartGridYTenThousand(String(Math.round((settings.pensionChartGridYWon ?? 10_000_000) / 10_000)));
       setUsIndexDollarBasis(settings.usIndexDollarBasis ?? false);
       setHideAllocationAmounts(settings.hideAllocationAmounts ?? false);
+      setChangeYears(String(settings.netWorthChangeYears ?? 0));
+      setChangeMonths(String(settings.netWorthChangeMonths ?? 1));
     }
   }, [settings]);
 
@@ -2593,6 +2664,8 @@ function SettingsForm({
     <div className="max-w-3xl space-y-6">
       {section === 'settings' && (
       <div className="space-y-4">
+        {showS('general') && (
+        <div className="space-y-4">
         <label className="block text-sm font-medium">
           이름
           <textarea
@@ -2610,6 +2683,9 @@ function SettingsForm({
             onChange={(event) => setAppSubtitle(event.target.value)}
           />
         </label>
+        </div>
+        )}
+        {showS('networth') && (
         <div>
           <h3 className="mb-2 text-sm font-semibold">월별 순자산 차트</h3>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -2638,8 +2714,33 @@ function SettingsForm({
             </div>
           </label>
           </div>
+          <div className="settings-subblock">
+            <h3 className="mb-1 text-sm font-semibold">순자산 변화 비교 기간</h3>
+            <p className="mb-3 text-xs leading-5 text-zinc-500 dark:text-zinc-400">대시보드 '월별 순자산 변화'에서 최근 달을 몇 년 몇 개월 전과 비교할지 정해요. 기본은 직전 1개월이에요.</p>
+            <div className="form-row is-period">
+              <label className="form-field is-narrow">
+                <span>년</span>
+                <div className="unit-input"><input inputMode="numeric" autoComplete="off" value={changeYears} onChange={(event) => { setChangeYears(event.target.value.replace(/\D/g, '').slice(0, 2)); setSettingsMessage(null); }} /><em>년</em></div>
+              </label>
+              <label className="form-field is-narrow">
+                <span>개월</span>
+                <div className="unit-input"><input inputMode="numeric" autoComplete="off" value={changeMonths} onChange={(event) => { setChangeMonths(event.target.value.replace(/\D/g, '').slice(0, 2)); setSettingsMessage(null); }} /><em>개월</em></div>
+              </label>
+              <p className="settings-period-preview">
+                {(() => {
+                  const years = Math.min(50, Number(changeYears || 0));
+                  const months = Math.min(11, Number(changeMonths || 0));
+                  if (!years && !months) return '0년 0개월은 저장하면 직전 1개월로 맞춰져요.';
+                  return `최근 달을 ${[years ? `${years}년` : '', months ? `${months}개월` : ''].filter(Boolean).join(' ')} 전 달과 비교해요.${Number(changeMonths || 0) > 11 ? ' (개월은 0~11까지)' : ''}`;
+                })()}
+              </p>
+            </div>
+          </div>
         </div>
-        <div className="border-t border-zinc-100 pt-4 dark:border-zinc-800">
+        )}
+        {showS('pension') && (
+        <div className="space-y-4">
+        <div>
           <h3 className="mb-2 text-sm font-semibold">연금저축 차트</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm font-medium">
@@ -2667,7 +2768,7 @@ function SettingsForm({
               </div>
             </label>
           </div>
-          <div className="asset-editor-switches mt-3">
+          <div className="asset-editor-switches mt-4">
             <label className="asset-switch">
               <span>
                 <b>미국 지수 달러 기준</b>
@@ -2676,6 +2777,14 @@ function SettingsForm({
               <input type="checkbox" role="switch" checked={usIndexDollarBasis} onChange={(event) => { setUsIndexDollarBasis(event.target.checked); setSettingsMessage(null); }} />
               <i aria-hidden="true" />
             </label>
+          </div>
+        </div>
+        </div>
+        )}
+        {showS('dashboard') && (
+        <div className="space-y-4">
+          <h3 className="text-sm font-semibold">대시보드 표시</h3>
+          <div className="asset-editor-switches">
             <label className="asset-switch">
               <span>
                 <b>대시보드 자산 구성에서 금액 숨기기</b>
@@ -2686,6 +2795,7 @@ function SettingsForm({
             </label>
           </div>
         </div>
+        )}
         <button
           className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           disabled={saving}
@@ -2702,6 +2812,8 @@ function SettingsForm({
                 pensionChartGridYWon: Number(pensionChartGridYTenThousand || 1000) * 10_000,
                 usIndexDollarBasis,
                 hideAllocationAmounts,
+                netWorthChangeYears: Number(changeYears || 0),
+                netWorthChangeMonths: Number(changeMonths || 0),
                 wealthBenchmark: settings?.wealthBenchmark ?? null
               });
               await onSaved();
