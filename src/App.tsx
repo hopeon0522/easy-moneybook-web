@@ -1,12 +1,12 @@
 import dayjs from 'dayjs';
-import { LayoutDashboard, ListOrdered, ChartPie, ChartColumn, CalendarDays, Wallet, Landmark, Archive, TrendingUp, Settings, Moon, Sun, MoreHorizontal, X, BookOpen, Table2, FileSpreadsheet, Search, CalendarCheck, SlidersHorizontal } from 'lucide-react';
+import { LayoutDashboard, ListOrdered, ChartPie, ChartColumn, CalendarDays, Wallet, Landmark, Archive, TrendingUp, Settings, Moon, Sun, MoreHorizontal, X, BookOpen, Table2, FileSpreadsheet, Search, CalendarCheck, SlidersHorizontal, ChevronRight, ArrowUp, ArrowDown } from 'lucide-react';
 import { MonthStepper } from './components/MonthStepper';
 import { SpendingStats } from './components/SpendingStats';
 import { AssetKindIcon, CategoryIcon } from './components/CategoryIcon';
 import { TitleIcon } from './components/TitleIcon';
 import { ChartTip, SeriesTooltip } from './components/ChartTip';
 import { CategoryBreakdown } from './components/CategoryBreakdown';
-import { type ComponentType, type CSSProperties, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentType, type CSSProperties, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Area,
   ComposedChart,
@@ -64,7 +64,7 @@ const benchmarkColors: Record<MarketBenchmarkKey, string> = {
   nasdaq100: '#8B6FD6',
   sp500: '#F0A23B'
 };
-const appVersion = 'v0.14.1';
+const appVersion = 'v0.15.0';
 const LoosePie = Pie as unknown as ComponentType<any>;
 const assetKindLabels: Record<AssetKind, string> = {
   savings: '저축',
@@ -370,6 +370,19 @@ function activeTriangleChartDot(props: { cx?: number; cy?: number; fill?: string
   return <path d={`M ${cx} ${cy - 8} L ${cx + 8} ${cy + 6} L ${cx - 8} ${cy + 6} Z`} fill={fill} stroke="#fff" strokeWidth={1.25} />;
 }
 
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(query).matches : false));
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const media = window.matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, [query]);
+  return matches;
+}
+
 function useUndoableText(initialValue: string) {
   const [value, setCurrentValue] = useState(initialValue);
   const undoStack = useRef<string[]>([]);
@@ -423,6 +436,12 @@ export default function App() {
   const [categoryPieActiveIndex, setCategoryPieActiveIndex] = useState<number | undefined>();
   const [localDataImporting, setLocalDataImporting] = useState(false);
   const [assetEditMode, setAssetEditMode] = useState(false);
+  const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
+  const assetEditorDirty = useRef(false);
+  const setAssetEditorDirty = useCallback((dirty: boolean) => {
+    assetEditorDirty.current = dirty;
+  }, []);
+  const narrowScreen = useMediaQuery('(max-width: 1023px)');
   const [collapsedAssetKinds, setCollapsedAssetKinds] = useState<Record<AssetKind, boolean>>({
     savings: false,
     investment: false,
@@ -1372,9 +1391,16 @@ export default function App() {
               <div className="asset-head">
                 <div>
                   <h2><TitleIcon icon={Wallet} />자산 관리</h2>
-                  <p>{assetEditMode ? '초기값·분류·계산 포함 여부를 바꾼 뒤 각 행의 저장을 눌러야 반영됩니다.' : '초기값 + 업로드된 거래 증감으로 계산한 현재 잔액입니다.'}</p>
+                  <p>{assetEditMode ? '계좌를 누르면 편집 패널이 열려요. 목록에서 끌어서 순서를 바꿀 수 있어요.' : '초기값 + 업로드된 거래 증감으로 계산한 현재 잔액입니다.'}</p>
                 </div>
-                <button className={`asset-edit-toggle ${assetEditMode ? 'is-on' : ''}`} onClick={() => setAssetEditMode((value) => !value)}>
+                <button
+                  className={`asset-edit-toggle ${assetEditMode ? 'is-on' : ''}`}
+                  onClick={() => {
+                    if (assetEditMode && assetEditorDirty.current && !window.confirm('저장하지 않은 변경이 있어요. 버리고 편집을 끝낼까요?')) return;
+                    setAssetEditMode((value) => !value);
+                    setSelectedAssetId(null);
+                  }}
+                >
                   {assetEditMode ? '편집 완료' : '편집'}
                 </button>
               </div>
@@ -1390,34 +1416,84 @@ export default function App() {
                   </div>
                 );
               })()}
-              <div className="space-y-4">
-                {(Object.keys(assetKindLabels) as AssetKind[]).map((kind) => (
-                  <AssetManager
-                    key={kind}
-                    title={assetKindLabels[kind]}
-                    collapsed={collapsedAssetKinds[kind]}
-                    onToggleCollapsed={() =>
-                      setCollapsedAssetKinds((current) => ({
-                        ...current,
-                        [kind]: !current[kind]
-                      }))
-                    }
-                    assets={assetOptions.filter((assetItem) => assetItem.kind === kind && !assetItem.isArchived)}
+              {(() => {
+                // 편집 패널: 넓은 화면은 오른쪽에 고정, 좁은 화면은 선택한 줄 바로 아래
+                const selected = assetEditMode && selectedAssetId != null ? assetOptions.find((item) => item.id === selectedAssetId) : undefined;
+                const groupOf = (item: EditableAsset) =>
+                  assetOptions
+                    .filter((other) => (item.isArchived ? Boolean(other.isArchived) : other.kind === item.kind && !other.isArchived))
+                    .sort((x, y) => x.sortOrder - y.sortOrder || x.name.localeCompare(y.name, 'ko'));
+                const editor = selected ? (
+                  <AssetEditor
+                    key={selected.id}
+                    asset={selected}
                     allAssets={assetOptions}
-                    editing={assetEditMode}
+                    groupAssets={groupOf(selected)}
                     onSaved={refreshAll}
+                    onClose={() => {
+                      if (assetEditorDirty.current && !window.confirm('저장하지 않은 변경이 있어요. 버릴까요?')) return;
+                      setSelectedAssetId(null);
+                    }}
+                    onDirtyChange={setAssetEditorDirty}
                   />
-                ))}
-                <AssetManager
-                  title="숨김"
-                  collapsed={hiddenAssetsCollapsed}
-                  onToggleCollapsed={() => setHiddenAssetsCollapsed((current) => !current)}
-                  assets={assetOptions.filter((assetItem) => Boolean(assetItem.isArchived))}
-                  allAssets={assetOptions}
-                  editing={assetEditMode}
-                  onSaved={refreshAll}
-                />
-              </div>
+                ) : null;
+                const select = (id: number) => {
+                  if (id === selectedAssetId) return;
+                  if (assetEditorDirty.current && !window.confirm('저장하지 않은 변경이 있어요. 버리고 다른 계좌를 열까요?')) return;
+                  setSelectedAssetId(id);
+                };
+                const groups = (
+                  <div className="space-y-4">
+                    {(Object.keys(assetKindLabels) as AssetKind[]).map((kind) => (
+                      <AssetManager
+                        key={kind}
+                        title={assetKindLabels[kind]}
+                        collapsed={collapsedAssetKinds[kind]}
+                        onToggleCollapsed={() =>
+                          setCollapsedAssetKinds((current) => ({
+                            ...current,
+                            [kind]: !current[kind]
+                          }))
+                        }
+                        assets={assetOptions.filter((assetItem) => assetItem.kind === kind && !assetItem.isArchived)}
+                        allAssets={assetOptions}
+                        editing={assetEditMode}
+                        onSaved={refreshAll}
+                        selectedId={selectedAssetId}
+                        onSelect={select}
+                        inlineEditor={narrowScreen ? editor : undefined}
+                      />
+                    ))}
+                    <AssetManager
+                      title="숨김"
+                      collapsed={hiddenAssetsCollapsed}
+                      onToggleCollapsed={() => setHiddenAssetsCollapsed((current) => !current)}
+                      assets={assetOptions.filter((assetItem) => Boolean(assetItem.isArchived))}
+                      allAssets={assetOptions}
+                      editing={assetEditMode}
+                      onSaved={refreshAll}
+                      selectedId={selectedAssetId}
+                      onSelect={select}
+                      inlineEditor={narrowScreen ? editor : undefined}
+                    />
+                  </div>
+                );
+                if (!assetEditMode || narrowScreen) return groups;
+                return (
+                  <div className="asset-edit-layout">
+                    {groups}
+                    <aside className="asset-editor-dock">
+                      {editor ?? (
+                        <div className="asset-editor-empty">
+                          <Wallet size={26} strokeWidth={1.8} />
+                          <b>편집할 계좌를 고르세요</b>
+                          <span>왼쪽 목록에서 계좌를 누르면 분류·초기 금액·계산 포함 여부를 여기서 고칠 수 있어요.</span>
+                        </div>
+                      )}
+                    </aside>
+                  </div>
+                );
+              })()}
             </section>
           )}
 
@@ -2064,12 +2140,20 @@ function AssetManager({
   assets,
   allAssets,
   editing,
-  onSaved
+  onSaved,
+  selectedId,
+  onSelect,
+  inlineEditor
 }: {
   title: string;
   collapsed: boolean;
   onToggleCollapsed: () => void;
   editing: boolean;
+  /** 편집 모드에서 선택된 계좌 */
+  selectedId?: number | null;
+  onSelect?: (id: number) => void;
+  /** 좁은 화면에서 선택한 줄 바로 아래에 넣을 편집 패널 */
+  inlineEditor?: ReactNode;
   assets: Array<{
     id: number;
     name: string;
@@ -2096,29 +2180,33 @@ function AssetManager({
 }) {
   const sortedAssets = [...assets].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'ko'));
 
-  async function moveAsset(index: number, direction: -1 | 1) {
-    const target = sortedAssets[index];
-    const neighbor = sortedAssets[index + direction];
-    if (!target || !neighbor) return;
+  const [dragId, setDragId] = useState<number | null>(null);
+  const [dropId, setDropId] = useState<number | null>(null);
 
-    await Promise.all([
-      api.updateAsset(target.id, {
-        kind: target.kind,
-        initialValue: target.initialValue,
-        isHidden: Boolean(target.isHidden),
-        isArchived: Boolean(target.isArchived),
-        linkedAsset: target.linkedAsset,
-        sortOrder: neighbor.sortOrder
-      }),
-      api.updateAsset(neighbor.id, {
-        kind: neighbor.kind,
-        initialValue: neighbor.initialValue,
-        isHidden: Boolean(neighbor.isHidden),
-        isArchived: Boolean(neighbor.isArchived),
-        linkedAsset: neighbor.linkedAsset,
-        sortOrder: target.sortOrder
-      })
-    ]);
+  /** 끌어 놓은 순서대로 이 그룹의 sortOrder를 다시 매깁니다(그룹이 쓰던 값들을 그대로 재사용). */
+  async function reorder(fromId: number, toId: number) {
+    if (fromId === toId) return;
+    const order = sortedAssets.map((asset) => asset.id);
+    const from = order.indexOf(fromId);
+    const to = order.indexOf(toId);
+    if (from < 0 || to < 0) return;
+    order.splice(to, 0, order.splice(from, 1)[0]);
+    const values = sortedAssets.map((asset) => asset.sortOrder).sort((a, b) => a - b);
+    const unique = new Set(values).size === values.length;
+    const base = values[0] ?? 0;
+    const updates = order
+      .map((id, index) => ({ asset: sortedAssets.find((item) => item.id === id)!, sortOrder: unique ? values[index] : base + index }))
+      .filter(({ asset, sortOrder }) => asset.sortOrder !== sortOrder);
+    for (const { asset, sortOrder } of updates) {
+      await api.updateAsset(asset.id, {
+        kind: asset.kind,
+        initialValue: asset.initialValue,
+        isHidden: Boolean(asset.isHidden),
+        isArchived: Boolean(asset.isArchived),
+        linkedAsset: asset.linkedAsset,
+        sortOrder
+      });
+    }
     await onSaved();
   }
 
@@ -2140,36 +2228,52 @@ function AssetManager({
       {collapsed ? null : !assets.length ? (
         <div className="p-4 text-sm text-zinc-500">이 분류에 자산이 없습니다.</div>
       ) : editing ? (
-        <div className="overflow-auto">
-          <table className="min-w-full text-sm">
-            <thead className="bg-zinc-50 text-left text-xs font-semibold text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
-              <tr>
-                <th className="px-3 py-3">자산명</th>
-                <th className="px-3 py-3 text-right">최근월 금액</th>
-                <th className="px-3 py-3">분류</th>
-                <th className="px-3 py-3">연결계좌</th>
-                <th className="px-3 py-3 text-right">초기값</th>
-                <th className="px-3 py-3 text-center">순서</th>
-                <th className="px-3 py-3">계산</th>
-                <th className="px-3 py-3">숨김</th>
-                <th className="px-3 py-3"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortedAssets.map((asset, index) => (
-                <AssetRow
-                  key={asset.id}
-                  asset={asset}
-                  allAssets={allAssets}
-                  canMoveUp={index > 0}
-                  canMoveDown={index < sortedAssets.length - 1}
-                  onMove={(direction) => moveAsset(index, direction)}
-                  onSaved={onSaved}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="asset-edit-list" aria-label={`${title} 계좌 목록`}>
+          {sortedAssets.map((asset) => (
+            <li
+              key={asset.id}
+              className={`${selectedId === asset.id ? 'is-selected' : ''} ${dragId === asset.id ? 'is-dragging' : ''} ${dropId === asset.id && dragId !== asset.id ? 'is-drop' : ''}`}
+              draggable
+              onDragStart={(event) => {
+                setDragId(asset.id);
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', String(asset.id));
+              }}
+              onDragOver={(event) => {
+                if (dragId == null) return;
+                event.preventDefault();
+                setDropId(asset.id);
+              }}
+              onDragLeave={() => setDropId((current) => (current === asset.id ? null : current))}
+              onDrop={(event) => {
+                event.preventDefault();
+                const from = dragId;
+                setDragId(null);
+                setDropId(null);
+                if (from != null) void reorder(from, asset.id);
+              }}
+              onDragEnd={() => {
+                setDragId(null);
+                setDropId(null);
+              }}
+            >
+              <button type="button" className="asset-edit-row" aria-pressed={selectedId === asset.id} onClick={() => onSelect?.(asset.id)}>
+                <span className="asset-edit-grip" aria-hidden="true" title="끌어서 순서 변경">⋮⋮</span>
+                <span className="asset-edit-name">
+                  <b>{asset.name}</b>
+                  <span className="asset-view-tags">
+                    {Boolean(asset.isHidden) && <em>계산 제외</em>}
+                    {asset.kind === 'checkCard' && asset.linkedAsset && <em>연결: {asset.linkedAsset}</em>}
+                    <small>초기 {formatCompactMoney(asset.initialValue)}</small>
+                  </span>
+                </span>
+                <strong className={asset.currentValue < 0 ? 'text-expense' : ''}>{formatMoney(asset.currentValue)}</strong>
+                <ChevronRight className="asset-edit-chevron" size={16} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+              {selectedId === asset.id && inlineEditor}
+            </li>
+          ))}
+        </ul>
       ) : (
         <ul className="asset-view-list">
           {sortedAssets.map((asset) => {
@@ -2625,145 +2729,222 @@ function SettingsForm({
   );
 }
 
-function AssetRow({
+type EditableAsset = {
+  id: number;
+  name: string;
+  kind: AssetKind;
+  initialValue: number;
+  currentValue: number;
+  isHidden: number;
+  isArchived: number;
+  linkedAsset: string;
+  sortOrder: number;
+};
+
+/** 입력란에 보이는 금액 문자열: 쉼표 + 맨 앞 '-'만 허용 */
+function formatAmountInput(raw: string) {
+  const negative = raw.trim().startsWith('-');
+  const digits = raw.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
+  if (!digits) return negative ? '-' : '';
+  return `${negative ? '-' : ''}${Number(digits).toLocaleString('ko-KR')}`;
+}
+
+function parseAmountInput(text: string) {
+  const digits = text.replace(/[^0-9]/g, '');
+  if (!digits) return 0;
+  return (text.trim().startsWith('-') ? -1 : 1) * Number(digits);
+}
+
+/** 자산 편집 패널 (v0.15): 한 계좌의 분류·연결 계좌·초기 금액·계산 포함·숨김·순서를 고치고 한 번에 저장 */
+function AssetEditor({
   asset,
   allAssets,
-  canMoveUp,
-  canMoveDown,
-  onMove,
-  onSaved
+  groupAssets,
+  onSaved,
+  onClose,
+  onDirtyChange
 }: {
-  asset: {
-    id: number;
-    name: string;
-    kind: AssetKind;
-    initialValue: number;
-    currentValue: number;
-    isHidden: number;
-    isArchived: number;
-    linkedAsset: string;
-    sortOrder: number;
-  };
-  allAssets: Array<{
-    id: number;
-    name: string;
-    kind: AssetKind;
-    initialValue: number;
-    currentValue: number;
-    isHidden: number;
-    isArchived: number;
-    linkedAsset: string;
-    sortOrder: number;
-  }>;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-  onMove: (direction: -1 | 1) => Promise<void>;
+  asset: EditableAsset;
+  allAssets: EditableAsset[];
+  /** 같은 그룹(순서 이동 대상) — 화면과 같은 정렬 */
+  groupAssets: EditableAsset[];
   onSaved: () => Promise<void>;
+  onClose: () => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
+  const initialText = formatAmountInput(String(Math.round(asset.initialValue ?? 0)));
   const [kind, setKind] = useState<AssetKind>(asset.kind);
   const [linkedAsset, setLinkedAsset] = useState(asset.linkedAsset ?? '');
-  const { value: initialValue, setValue: setInitialValue, onKeyDown: undoInitialValue } = useUndoableText(String(Math.round(asset.initialValue ?? 0)));
-  const [isExcluded, setIsExcluded] = useState(Boolean(asset.isHidden));
-  const [isArchived, setIsArchived] = useState(Boolean(asset.isArchived));
+  const [amount, setAmount] = useState(initialText);
+  const [included, setIncluded] = useState(!asset.isHidden);
+  const [archived, setArchived] = useState(Boolean(asset.isArchived));
   const [saving, setSaving] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+
+  const amountValue = parseAmountInput(amount);
+  const dirty =
+    kind !== asset.kind ||
+    (kind === 'checkCard' ? linkedAsset : '') !== (asset.kind === 'checkCard' ? asset.linkedAsset ?? '' : '') ||
+    amountValue !== Math.round(asset.initialValue ?? 0) ||
+    included !== !asset.isHidden ||
+    archived !== Boolean(asset.isArchived);
+
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+
+  const linkable = allAssets.filter((item) => item.id !== asset.id && !['card', 'checkCard', 'loan', 'realEstate'].includes(item.kind));
+  const index = groupAssets.findIndex((item) => item.id === asset.id);
+  const fieldId = `asset-${asset.id}`;
+
+  async function save() {
+    setSaving(true);
+    setMessage(null);
+    try {
+      await api.updateAsset(asset.id, {
+        kind,
+        initialValue: amountValue,
+        isHidden: !included,
+        isArchived: archived,
+        linkedAsset: kind === 'checkCard' ? linkedAsset : '',
+        sortOrder: asset.sortOrder
+      });
+      onDirtyChange(false);
+      await onSaved();
+      setMessage({ tone: 'ok', text: '저장했어요' });
+    } catch (error) {
+      setMessage({ tone: 'error', text: error instanceof Error ? error.message : '저장하지 못했어요. 다시 시도해 주세요.' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function move(direction: -1 | 1) {
+    const neighbor = groupAssets[index + direction];
+    if (!neighbor) return;
+    setMoving(true);
+    try {
+      const sameOrder = neighbor.sortOrder === asset.sortOrder;
+      await Promise.all([
+        api.updateAsset(asset.id, {
+          kind: asset.kind,
+          initialValue: asset.initialValue,
+          isHidden: Boolean(asset.isHidden),
+          isArchived: Boolean(asset.isArchived),
+          linkedAsset: asset.linkedAsset,
+          sortOrder: sameOrder ? neighbor.sortOrder + direction : neighbor.sortOrder
+        }),
+        api.updateAsset(neighbor.id, {
+          kind: neighbor.kind,
+          initialValue: neighbor.initialValue,
+          isHidden: Boolean(neighbor.isHidden),
+          isArchived: Boolean(neighbor.isArchived),
+          linkedAsset: neighbor.linkedAsset,
+          sortOrder: asset.sortOrder
+        })
+      ]);
+      await onSaved();
+    } finally {
+      setMoving(false);
+    }
+  }
 
   return (
-    <tr className="border-t border-zinc-100 dark:border-zinc-800">
-      <td className="px-3 py-3 font-medium">{asset.name}</td>
-      <td className={`px-3 py-3 text-right font-semibold ${asset.currentValue < 0 ? 'text-expense' : 'text-income'}`}>
-        {formatMoney(asset.currentValue)}
-      </td>
-      <td className="px-3 py-3">
-        <select className="rounded-lg border border-zinc-300 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-950" value={kind} onChange={(event) => setKind(event.target.value as AssetKind)}>
-          {(Object.keys(assetKindLabels) as AssetKind[]).map((item) => (
-            <option key={item} value={item}>
-              {assetKindLabels[item]}
-            </option>
-          ))}
-        </select>
-      </td>
-      <td className="px-3 py-3">
-        {kind === 'checkCard' ? (
-          <select className="w-44 rounded-lg border border-zinc-300 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-950" value={linkedAsset} onChange={(event) => setLinkedAsset(event.target.value)}>
-            <option value="">선택 안함</option>
-            {allAssets
-              .filter((item) => item.id !== asset.id && item.kind !== 'card' && item.kind !== 'checkCard' && item.kind !== 'loan' && item.kind !== 'realEstate')
-              .map((item) => (
-                <option key={item.id} value={item.name}>
-                  {item.name}
-                </option>
-              ))}
-          </select>
-        ) : (
-          <span className="text-xs text-zinc-400">-</span>
-        )}
-      </td>
-      <td className="px-3 py-3 text-right">
-        <input
-          className="w-36 rounded-lg border border-zinc-300 bg-white p-2 text-right dark:border-zinc-700 dark:bg-zinc-950"
-          type="number"
-          value={initialValue}
-          onChange={(event) => setInitialValue(event.target.value)}
-          onKeyDown={undoInitialValue}
-        />
-      </td>
-      <td className="px-3 py-3">
-        <div className="flex justify-center gap-1">
-          <button
-            className="h-8 rounded-lg border border-zinc-300 px-2 text-xs font-semibold disabled:opacity-30 dark:border-zinc-700"
-            disabled={!canMoveUp || saving}
-            onClick={() => void onMove(-1)}
-            title="위로 이동"
-          >
-            ↑
-          </button>
-          <button
-            className="h-8 rounded-lg border border-zinc-300 px-2 text-xs font-semibold disabled:opacity-30 dark:border-zinc-700"
-            disabled={!canMoveDown || saving}
-            onClick={() => void onMove(1)}
-            title="아래로 이동"
-          >
-            ↓
-          </button>
+    <div className="asset-editor" aria-label={`${asset.name} 편집`}>
+      <div className="asset-editor-head">
+        <div>
+          <h3>{asset.name}</h3>
+          <p>현재 잔액 <b className={asset.currentValue < 0 ? 'text-expense' : ''}>{formatMoney(asset.currentValue)}</b></p>
         </div>
-      </td>
-      <td className="px-3 py-3">
-        <label className="inline-flex items-center gap-2">
-          <input type="checkbox" checked={!isExcluded} onChange={(event) => setIsExcluded(!event.target.checked)} />
-          계산 포함
+        <button type="button" className="asset-editor-close" aria-label="편집 닫기" onClick={onClose}><X size={18} strokeWidth={2.2} /></button>
+      </div>
+
+      <fieldset className="asset-editor-field">
+        <legend>분류</legend>
+        <div className="asset-kind-chips">
+          {(Object.keys(assetKindLabels) as AssetKind[]).map((item) => (
+            <button key={item} type="button" aria-pressed={kind === item} className={kind === item ? 'is-on' : ''} onClick={() => setKind(item)}>
+              {assetKindLabels[item]}
+            </button>
+          ))}
+        </div>
+        {kind !== asset.kind && <p className="asset-editor-help">저장하면 '{assetKindLabels[kind]}' 그룹으로 옮겨져요.</p>}
+      </fieldset>
+
+      {kind === 'checkCard' && (
+        <div className="asset-editor-field">
+          <label htmlFor={`${fieldId}-linked`}>연결 계좌</label>
+          <select id={`${fieldId}-linked`} value={linkedAsset} onChange={(event) => setLinkedAsset(event.target.value)}>
+            <option value="">선택 안 함</option>
+            {linkable.map((item) => (
+              <option key={item.id} value={item.name}>{item.name}</option>
+            ))}
+          </select>
+          <p className="asset-editor-help">체크카드 사용액이 이 계좌에서 빠져나가는 것으로 계산돼요.</p>
+        </div>
+      )}
+
+      <div className="asset-editor-field">
+        <label htmlFor={`${fieldId}-amount`}>초기 금액</label>
+        <div className="asset-amount-input">
+          <input
+            id={`${fieldId}-amount`}
+            name="initialValue"
+            inputMode="numeric"
+            autoComplete="off"
+            value={amount}
+            onChange={(event) => setAmount(formatAmountInput(event.target.value))}
+          />
+          <span>원</span>
+        </div>
+        <p className="asset-editor-help">
+          <b>{formatKoreanMoney(amountValue)}</b> · 첫 거래 전 잔액이에요. 대출·카드는 앞에 '-'를 붙여요.
+        </p>
+      </div>
+
+      <div className="asset-editor-switches">
+        <label className="asset-switch">
+          <span>
+            <b>순자산 계산에 포함</b>
+            <small>끄면 합계·비중에서 빠지고 '계산 제외'로 표시돼요.</small>
+          </span>
+          <input type="checkbox" role="switch" checked={included} onChange={(event) => setIncluded(event.target.checked)} />
+          <i aria-hidden="true" />
         </label>
-      </td>
-      <td className="px-3 py-3">
-        <label className="inline-flex items-center gap-2">
-          <input type="checkbox" checked={isArchived} onChange={(event) => setIsArchived(event.target.checked)} />
-          숨김
+        <label className="asset-switch">
+          <span>
+            <b>목록에서 숨기기</b>
+            <small>해지한 계좌 정리용. 아래 '숨김' 그룹으로 옮겨져요.</small>
+          </span>
+          <input type="checkbox" role="switch" checked={archived} onChange={(event) => setArchived(event.target.checked)} />
+          <i aria-hidden="true" />
         </label>
-      </td>
-      <td className="px-3 py-3 text-right">
-        <button
-          className="rounded-lg bg-zinc-950 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-950"
-          disabled={saving}
-          onClick={async () => {
-            setSaving(true);
-            try {
-              await api.updateAsset(asset.id, {
-                kind,
-                initialValue: Number(initialValue || 0),
-                isHidden: isExcluded,
-                isArchived,
-                linkedAsset: kind === 'checkCard' ? linkedAsset : '',
-                sortOrder: asset.sortOrder
-              });
-              await onSaved();
-            } finally {
-              setSaving(false);
-            }
-          }}
-        >
-          {saving ? '저장 중' : '저장'}
+      </div>
+
+      <div className="asset-editor-field">
+        <span className="asset-editor-label">순서</span>
+        <div className="asset-order">
+          <button type="button" disabled={index <= 0 || moving || saving} onClick={() => void move(-1)}>
+            <ArrowUp size={15} strokeWidth={2.2} />위로
+          </button>
+          <button type="button" disabled={index < 0 || index >= groupAssets.length - 1 || moving || saving} onClick={() => void move(1)}>
+            <ArrowDown size={15} strokeWidth={2.2} />아래로
+          </button>
+          <span className="asset-editor-help">{index + 1} / {groupAssets.length}<span className="asset-drag-hint"> · 목록에서 끌어도 돼요</span></span>
+        </div>
+      </div>
+
+      {message && <p className={`asset-editor-message is-${message.tone}`} role="status">{message.text}</p>}
+
+      <div className="asset-editor-actions">
+        <button type="button" className="is-secondary" disabled={saving} onClick={onClose}>{dirty ? '취소' : '닫기'}</button>
+        <button type="button" className="is-primary" disabled={saving || !dirty} onClick={() => void save()}>
+          {saving ? '저장 중…' : dirty ? '저장' : '변경 없음'}
         </button>
-      </td>
-    </tr>
+      </div>
+    </div>
   );
 }
 

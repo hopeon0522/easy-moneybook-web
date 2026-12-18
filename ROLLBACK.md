@@ -158,3 +158,10 @@ Rollback: `git revert <v0.14.0 commit>` and push, or check out `backup/v0.13.5`.
 Pre-release state: v0.14.0 (`4a1b9b3`), saved as branch `backup/v0.14.0`.
 - `document.title` (and the iOS home-screen title meta) now uses the 이름 setting; line breaks in the saved value are kept and shown as a space in the tab. The last title is remembered in localStorage so index.html applies it before the app loads. Settings data is unchanged.
 Rollback: `git revert <v0.14.1 commit>` and push.
+
+# v0.15.0 asset editor panel
+
+Pre-release state: v0.14.1 (`e0ec61f`), saved as branch `backup/v0.14.1`.
+- 자산 tab edit mode replaces the 9-column table (one save button per row) with a selectable list and one editor panel: kind chips, linked account for check cards, initial amount with comma input and 만/억 preview, switches for 계산 포함 / 목록에서 숨기기, up/down buttons, one save. Wide screens show the panel on the right; 1023px and below show it under the selected row. Rows can be dragged to reorder within a group.
+- Saving still calls `api.updateAsset` with the same fields; no calculation or storage code changed (`src/api/client.ts` version string only). Type-checked (`tsc --noEmit`) and built with the real dependencies on the Mac VM before pushing.
+Rollback: `git revert <v0.15.0 commit>` and push, or check out `backup/v0.14.1`.
