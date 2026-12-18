@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { LayoutDashboard, ListOrdered, ChartPie, ChartColumn, CalendarDays, Wallet, Landmark, Archive, TrendingUp, Settings, Moon, Sun, MoreHorizontal, X, BookOpen, Table2, FileSpreadsheet, Search, CalendarCheck, SlidersHorizontal, ChevronRight, ArrowUp, ArrowDown } from 'lucide-react';
+import { LayoutDashboard, ListOrdered, ChartPie, ChartColumn, CalendarDays, Wallet, Landmark, Archive, TrendingUp, Settings, Moon, Sun, MoreHorizontal, X, BookOpen, Table2, FileSpreadsheet, Search, CalendarCheck, SlidersHorizontal, ChevronRight, ArrowUp, ArrowDown, DatabaseBackup, Users, History, type LucideIcon } from 'lucide-react';
 import { MonthStepper } from './components/MonthStepper';
 import { SpendingStats } from './components/SpendingStats';
 import { AssetKindIcon, CategoryIcon } from './components/CategoryIcon';
@@ -64,8 +64,10 @@ const benchmarkColors: Record<MarketBenchmarkKey, string> = {
   nasdaq100: '#8B6FD6',
   sp500: '#F0A23B'
 };
-const appVersion = 'v0.15.1';
+const appVersion = 'v0.15.2';
 const LoosePie = Pie as unknown as ComponentType<any>;
+const dataPaneKeys = ['uploads', 'backup', 'wealth', 'market', 'manual'] as const;
+type DataPane = (typeof dataPaneKeys)[number];
 const assetKindLabels: Record<AssetKind, string> = {
   savings: '저축',
   investment: '투자',
@@ -437,6 +439,22 @@ export default function App() {
   const [localDataImporting, setLocalDataImporting] = useState(false);
   const [assetEditMode, setAssetEditMode] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
+  const [dataPane, setDataPane] = useState<DataPane>(() => {
+    try {
+      const saved = localStorage.getItem('emb-data-pane');
+      return dataPaneKeys.includes(saved as DataPane) ? (saved as DataPane) : 'uploads';
+    } catch {
+      return 'uploads';
+    }
+  });
+  const chooseDataPane = (pane: DataPane) => {
+    setDataPane(pane);
+    try {
+      localStorage.setItem('emb-data-pane', pane);
+    } catch {
+      // 기억하지 못해도 화면은 그대로 동작합니다.
+    }
+  };
   const assetEditorDirty = useRef(false);
   const setAssetEditorDirty = useCallback((dirty: boolean) => {
     assetEditorDirty.current = dirty;
@@ -1501,19 +1519,51 @@ export default function App() {
             <PensionManager savingsData={pensionSavings.data} retirementData={retirementPension.data} onSaved={refreshAll} />
           )}
 
-          {tab === '데이터' && (
-            <div className="space-y-4">
-            <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+          {tab === '데이터' && (() => {
+            const fileCount = imports.data?.length ?? 0;
+            const wealth = settings.data?.wealthBenchmark;
+            const manualCount = manualNetWorth.data?.length ?? 0;
+            const panes: Array<{ key: DataPane; label: string; note: string; icon: LucideIcon }> = [
+              { key: 'uploads', label: '업로드한 엑셀 파일', note: fileCount ? `${fileCount}개 파일` : '아직 없음', icon: FileSpreadsheet },
+              { key: 'backup', label: '전체 데이터 백업·복원', note: '이 브라우저 데이터를 파일로', icon: DatabaseBackup },
+              { key: 'wealth', label: '가구 순자산 통계', note: wealth ? `${wealth.surveyYear}년 조사` : '아직 안 받음', icon: Users },
+              { key: 'market', label: '시장 지수 데이터', note: marketBenchmarks.data ? `${marketBenchmarks.data.completedThrough}까지` : '불러오는 중', icon: TrendingUp },
+              { key: 'manual', label: '과거 순자산 입력', note: manualCount ? `${manualCount}개 달` : '입력 없음', icon: History }
+            ];
+            const current = panes.find((pane) => pane.key === dataPane) ?? panes[0];
+            return (
+              <div className="data-layout">
+                <nav className="data-nav" aria-label="데이터 메뉴">
+                  {panes.map((pane) => {
+                    const Icon = pane.icon;
+                    return (
+                      <button key={pane.key} type="button" className={pane.key === current.key ? 'is-active' : ''} aria-current={pane.key === current.key ? 'page' : undefined} onClick={() => chooseDataPane(pane.key)}>
+                        <i aria-hidden="true"><Icon size={17} strokeWidth={2.1} /></i>
+                        <span>
+                          <b>{pane.label}</b>
+                          <small>{pane.note}</small>
+                        </span>
+                        <ChevronRight className="data-nav-chevron" size={16} strokeWidth={2.2} aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </nav>
+                <section className="data-detail rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+                  {current.key === 'uploads' ? (
+            <div>
               <div className="mb-4 flex items-center justify-between gap-3">
-                <h2><TitleIcon icon={FileSpreadsheet} />업로드한 엑셀 파일</h2>
+                <h2>업로드한 엑셀 파일</h2>
                 <span className="text-xs text-zinc-500">{imports.data?.length ?? 0}개</span>
               </div>
               <div className="overflow-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-                <table className="min-w-full text-sm">
+                <table className="w-full min-w-[620px] text-sm">
                   <thead className="bg-zinc-50 text-left text-xs font-semibold text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
                     <tr><th className="px-3 py-3">파일명</th><th className="px-3 py-3">기간</th><th className="px-3 py-3 text-right">거래</th><th className="px-3 py-3">수정</th><th className="px-3 py-3"></th></tr>
                   </thead>
                   <tbody>
+                    {!(imports.data ?? []).length && (
+                      <tr><td className="px-3 py-6 text-center text-sm text-zinc-500" colSpan={5}>아직 올린 파일이 없어요. 오른쪽 위 '엑셀 업로드'로 편한가계부 백업 파일을 올려 주세요.</td></tr>
+                    )}
                     {(imports.data ?? []).map((file) => (
                       <tr key={file.sourceFile} className="border-t border-zinc-100 dark:border-zinc-800">
                         <td className="px-3 py-3 font-medium">{file.sourceFile}</td>
@@ -1537,20 +1587,23 @@ export default function App() {
                   </tbody>
                 </table>
               </div>
-            </section>
-            <section className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <SettingsForm
-                section="data"
-                settings={settings.data}
-                manualPoints={manualNetWorth.data ?? []}
-                marketData={marketBenchmarks.data}
-                onSaved={settings.reload}
-                onManualChanged={refreshAll}
-                onMarketReload={marketBenchmarks.reload}
-              />
-            </section>
             </div>
-          )}
+                  ) : (
+                    <SettingsForm
+                      section="data"
+                      dataPane={current.key}
+                      settings={settings.data}
+                      manualPoints={manualNetWorth.data ?? []}
+                      marketData={marketBenchmarks.data}
+                      onSaved={settings.reload}
+                      onManualChanged={refreshAll}
+                      onMarketReload={marketBenchmarks.reload}
+                    />
+                  )}
+                </section>
+              </div>
+            );
+          })()}
 
           {tab === '자산추정' && (
             <AssetProjection
@@ -2484,6 +2537,7 @@ function AssetManager({
 
 function SettingsForm({
   section,
+  dataPane,
   settings,
   manualPoints,
   marketData,
@@ -2492,6 +2546,8 @@ function SettingsForm({
   onMarketReload
 }: {
   section: 'settings' | 'data';
+  /** 데이터 탭에서 오른쪽에 보여줄 항목 하나 (없으면 전부) */
+  dataPane?: DataPane;
   settings?: AppSettings | null;
   manualPoints: ManualNetWorthPoint[];
   marketData?: MarketBenchmarkData | null;
@@ -2499,6 +2555,7 @@ function SettingsForm({
   onManualChanged: () => Promise<void>;
   onMarketReload: () => Promise<void>;
 }) {
+  const show = (key: DataPane) => !dataPane || dataPane === key;
   const [appTitle, setAppTitle] = useState(settings?.appTitle ?? 'EasyMoneyBook Web');
   const [appSubtitle, setAppSubtitle] = useState(settings?.appSubtitle ?? '편한가계부 Excel 백업 분석 공간');
   const [chartGridXMonths, setChartGridXMonths] = useState(String(settings?.chartGridXMonths ?? 12));
@@ -2664,6 +2721,7 @@ function SettingsForm({
 
       {section === 'data' && (
       <>
+      {show('backup') && (
       <section className="data-section is-primary">
         <h3 className="text-sm font-semibold">전체 데이터 백업 및 복원</h3>
         <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
@@ -2725,7 +2783,9 @@ function SettingsForm({
         </div>
         <p className="mt-2 text-xs text-expense">복원하면 이 브라우저의 현재 데이터가 백업 파일의 내용으로 교체됩니다.</p>
       </section>
+      )}
 
+      {show('wealth') && (
       <section className="data-section">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -2778,7 +2838,9 @@ function SettingsForm({
         )}
         <p className="mt-2 text-[11px] leading-4 text-zinc-400">표의 백분율은 공개된 분위 경계값 사이를 로그 보간한 추정치입니다. 97.1억원 이상은 상위 0.1% 미만으로만 표시하며 개인이 아닌 가구 순자산 비교입니다.</p>
       </section>
+      )}
 
+      {show('market') && (
       <section className="data-section">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -2824,13 +2886,13 @@ function SettingsForm({
         )}
         <p className="mt-2 text-[11px] leading-4 text-zinc-400">새 월말 자료 갱신 화면에서 Run workflow를 실행하면 지수 파일 생성과 홈페이지 배포가 함께 진행됩니다.</p>
       </section>
+      )}
 
 
-      <details className="data-section group">
-        <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold [&::-webkit-details-marker]:hidden">
-          과거 순자산 수동 입력
-          <span className="text-lg text-zinc-400 transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
-        </summary>
+      {show('manual') && (
+      <section className="data-section is-manual">
+        <h3 className="text-sm font-semibold">과거 순자산 수동 입력</h3>
+        <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">엑셀 기록이 없는 과거 달의 순자산을 넣으면 순자산 차트가 그 달부터 이어져요.</p>
         <div className="pt-1">
         <div className="form-row mt-3">
           <label className="form-field is-narrow">
@@ -2918,7 +2980,8 @@ function SettingsForm({
           </table>
         </div>
         </div>
-      </details>
+      </section>
+      )}
       </>
       )}
     </div>

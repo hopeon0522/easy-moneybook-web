@@ -174,3 +174,10 @@ Pre-release state: v0.15.0 (`ae25c93`), saved as branch `backup/v0.15.0`.
 - Black buttons replaced (backup = mint primary, other data-tab actions = outline). Settings checkboxes became switches and saving shows a confirmation message.
 - No calculation or storage code changed (`src/api/client.ts` version string only). Type-checked and built on the Mac VM; flows tested in Chrome at 1440px and 390px.
 Rollback: `git revert <v0.15.1 commit>` and push, or check out `backup/v0.15.0`.
+
+# v0.15.2 two-pane data tab
+
+Pre-release state: v0.15.1 (`05bd3d5`), saved as branch `backup/v0.15.1`.
+- 데이터 tab: left menu (업로드한 엑셀 파일, 전체 데이터 백업·복원, 가구 순자산 통계, 시장 지수 데이터, 과거 순자산 입력) with a one-line status under each; the right side shows only the chosen section. The last choice is remembered in localStorage. On narrow screens the menu becomes a horizontal strip above the content. 과거 순자산 입력 is no longer a collapsed `<details>`.
+- Layout only; the sections' contents and actions are unchanged.
+Rollback: `git revert <v0.15.2 commit>` and push, or check out `backup/v0.15.1`.
