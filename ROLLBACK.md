@@ -152,3 +152,9 @@ Pre-release state: v0.13.5 (`40811b3`), saved as branch `backup/v0.13.5`.
 - 최근 월 수입/지출/순수익 cards get a month-over-month badge and 12-month mini bars.
 - New `src/components/KpiParts.tsx`; `StatCard` takes optional `delta` and `bars`. Values come from the existing `monthlyCashflow` and `debtRatioLine`; no calculation or storage code changed (`src/api/client.ts` version string only).
 Rollback: `git revert <v0.14.0 commit>` and push, or check out `backup/v0.13.5`.
+
+# v0.14.1 tab title follows the 이름 setting
+
+Pre-release state: v0.14.0 (`4a1b9b3`), saved as branch `backup/v0.14.0`.
+- `document.title` (and the iOS home-screen title meta) now uses the 이름 setting; line breaks in the saved value are kept and shown as a space in the tab. The last title is remembered in localStorage so index.html applies it before the app loads. Settings data is unchanged.
+Rollback: `git revert <v0.14.1 commit>` and push.

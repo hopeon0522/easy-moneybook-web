@@ -64,7 +64,7 @@ const benchmarkColors: Record<MarketBenchmarkKey, string> = {
   nasdaq100: '#8B6FD6',
   sp500: '#F0A23B'
 };
-const appVersion = 'v0.14.0';
+const appVersion = 'v0.14.1';
 const LoosePie = Pie as unknown as ComponentType<any>;
 const assetKindLabels: Record<AssetKind, string> = {
   savings: '저축',
@@ -435,6 +435,19 @@ export default function App() {
 
   const dashboard = useAsync(api.dashboard, []);
   const settings = useAsync(api.settings, []);
+  // 브라우저 탭 제목 = 설정의 '이름'. 저장된 값(줄바꿈 포함)은 그대로 두고, 탭에서는 줄바꿈만 띄어쓰기로 보여 줍니다.
+  useEffect(() => {
+    const raw = settings.data?.appTitle;
+    if (raw == null) return;
+    const title = raw.replace(/\s*\r?\n\s*/g, ' ').trim() || 'EasyMoneyBook Web';
+    document.title = title;
+    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', title);
+    try {
+      localStorage.setItem('emb-tab-title', title);
+    } catch {
+      // 저장이 막힌 브라우저(사생활 보호 모드 등)에서는 다음 방문 때 잠깐 기본 제목이 보일 뿐입니다.
+    }
+  }, [settings.data?.appTitle]);
   const metadata = useAsync(api.metadata, []);
   const periods = useAsync(api.periods, []);
   const imports = useAsync(api.imports, []);
