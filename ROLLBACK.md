@@ -181,3 +181,11 @@ Pre-release state: v0.15.1 (`05bd3d5`), saved as branch `backup/v0.15.1`.
 - 데이터 tab: left menu (업로드한 엑셀 파일, 전체 데이터 백업·복원, 가구 순자산 통계, 시장 지수 데이터, 과거 순자산 입력) with a one-line status under each; the right side shows only the chosen section. The last choice is remembered in localStorage. On narrow screens the menu becomes a horizontal strip above the content. 과거 순자산 입력 is no longer a collapsed `<details>`.
 - Layout only; the sections' contents and actions are unchanged.
 Rollback: `git revert <v0.15.2 commit>` and push, or check out `backup/v0.15.1`.
+
+# v0.16.0 settings panes + net worth change period
+
+Pre-release state: v0.15.2 (`5ed4658`), saved as branch `backup/v0.15.2`.
+- 설정 tab: left menu (이름·부제목, 순자산 차트, 연금 차트, 대시보드 표시) with a status line; the right side shows the chosen block. Remembered in localStorage `emb-settings-pane`.
+- New settings `netWorthChangeYears` / `netWorthChangeMonths` (default 0 years 1 month), stored as settings rows so they are included in backups. The dashboard '월별 순자산 변화' summary compares the latest month with the month N years M months earlier (or the nearest earlier month).
+- Older versions ignore the new settings rows, so restoring a v0.16.0 backup into an older version is safe.
+Rollback: `git revert <v0.16.0 commit>` and push, or check out `backup/v0.15.2`.
