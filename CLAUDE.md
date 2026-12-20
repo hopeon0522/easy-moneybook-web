@@ -6,7 +6,7 @@
 
 ## 프로젝트 한 줄 요약
 편한가계부(Android) 백업 Excel(.xlsx)을 업로드해 브라우저에서 거래·자산·연금·순자산을 분석하는 개인 가계부 웹앱.
-배포: GitHub Pages (`https://github.com/hopeon0522/easy-moneybook-web`), 현재 버전 **v0.16.0**. 이전 상태 백업: 브랜치 `backup/v0.15.2`, `backup/v0.15.1`, `backup/v0.15.0`, `backup/v0.14.1`, `backup/v0.14.0`, `backup/v0.13.5`, `backup/v0.13.4`, `backup/v0.13.3`, `backup/v0.13.2`, `backup/v0.13.1`, `backup/v0.13.0`, `backup/v0.12.0`, `backup/v0.11.5`, `backup/v0.11.4`, `backup/v0.11.3`, `backup/v0.11.2`, `backup/v0.11.1`, `backup/v0.11.0`, `backup/v0.10.0`, 태그 `backup/v0.9.7-pre-claude`.
+배포: GitHub Pages (`https://github.com/hopeon0522/easy-moneybook-web`), 현재 버전 **v0.16.1**. 이전 상태 백업: 브랜치 `backup/v0.16.0`, `backup/v0.15.2`, `backup/v0.15.1`, `backup/v0.15.0`, `backup/v0.14.1`, `backup/v0.14.0`, `backup/v0.13.5`, `backup/v0.13.4`, `backup/v0.13.3`, `backup/v0.13.2`, `backup/v0.13.1`, `backup/v0.13.0`, `backup/v0.12.0`, `backup/v0.11.5`, `backup/v0.11.4`, `backup/v0.11.3`, `backup/v0.11.2`, `backup/v0.11.1`, `backup/v0.11.0`, `backup/v0.10.0`, 태그 `backup/v0.9.7-pre-claude`.
 
 ## 아키텍처 (중요)
 - **실제 운영 경로는 100% 프론트엔드**입니다. 개인 데이터는 브라우저 **IndexedDB**(`easy-moneybook-local` DB / `state` 스토어 / `primary` 키)에만 저장됩니다. (커밋 `7c32470 Store personal data locally in browser`)
@@ -26,7 +26,7 @@
 | `src/styles.css` | Tailwind + 커스텀 CSS |
 | `scripts/update-wealth-benchmark.mjs` | 통계청(mods.go.kr) 가계금융복지조사 순자산 기준 갱신 → `public/korea-net-worth-latest.json` |
 | `scripts/update-market-benchmarks.mjs` | FRED·네이버 금융 월말 지수 갱신 → `public/market-benchmarks.json` |
-| `.github/workflows/pages.yml` | main push + 매일 06:17 KST(cron `17 21 * * *`) 자동 빌드/배포 |
+| `.github/workflows/pages.yml` | main push + 매일 06:17 KST(cron `17 21 * * *`) 자동 빌드/배포. 통계·지수 받기 단계는 `continue-on-error`(v0.16.1): 자료처가 막히면 저장소의 지난 JSON으로 배포 |
 | `EasyMoneyBook.app` | 로컬 실행용 macOS 런처 (시스템 node/pnpm 사용) |
 | `ROLLBACK.md` | 버전별 복구 절차와 백업 위치 |
 | `scripts/backup-release.sh` | 배포 전 백업(브랜치 + 번들) 자동화 |

@@ -64,7 +64,7 @@ const benchmarkColors: Record<MarketBenchmarkKey, string> = {
   nasdaq100: '#8B6FD6',
   sp500: '#F0A23B'
 };
-const appVersion = 'v0.16.0';
+const appVersion = 'v0.16.1';
 const LoosePie = Pie as unknown as ComponentType<any>;
 const dataPaneKeys = ['uploads', 'backup', 'wealth', 'market', 'manual'] as const;
 type DataPane = (typeof dataPaneKeys)[number];

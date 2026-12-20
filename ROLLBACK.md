@@ -189,3 +189,10 @@ Pre-release state: v0.15.2 (`5ed4658`), saved as branch `backup/v0.15.2`.
 - New settings `netWorthChangeYears` / `netWorthChangeMonths` (default 0 years 1 month), stored as settings rows so they are included in backups. The dashboard '월별 순자산 변화' summary compares the latest month with the month N years M months earlier (or the nearest earlier month).
 - Older versions ignore the new settings rows, so restoring a v0.16.0 backup into an older version is safe.
 Rollback: `git revert <v0.16.0 commit>` and push, or check out `backup/v0.15.2`.
+
+# v0.16.1 keep deploying when benchmark sources fail
+
+Pre-release state: v0.16.0 (`0494ea0`), saved as branch `backup/v0.16.0`.
+- pages.yml: the household wealth and market benchmark fetch steps use `continue-on-error`. When FRED or another source refuses (e.g. HTTP 403), the build uses the JSON already in the repository instead of failing the daily run. Scripts only write their file after every fetch succeeds, so a failure never leaves a partial file.
+- No app code changed except the version strings.
+Rollback: `git revert <v0.16.1 commit>` and push, or check out `backup/v0.16.0`.
